@@ -16,8 +16,8 @@
       <div>
         <div class="hero-title">Notes → Knowledge Graph</div>
         <div class="hero-sub">
-          Paste a course outline, roadmap or study notes. The AI finds the topics, works out what to learn first,
-          and links everything into your graph.
+          Type a subject you want to learn — or paste a course outline, roadmap or study notes. The AI finds the topics,
+          works out what to learn first, and links everything into your graph.
         </div>
       </div>
       <div class="steps">
@@ -34,6 +34,7 @@
       <template v-if="!busy">
         <div class="examples">
           <span class="examples-label">Try an example:</span>
+          <a-tag class="example" @click="notes = 'Full-stack web development'">🎯 Just a subject</a-tag>
           <a-tag
             v-for="ex in EXAMPLES" :key="ex.title"
             class="example" @click="notes = ex.notes"
@@ -46,7 +47,7 @@
           :maxlength="MAX_LENGTH"
           show-count
           class="notes-input"
-          placeholder="e.g.  Week 1: JavaScript basics — variables, functions, promises.&#10;Week 2: React — components, JSX, hooks (useState, useEffect).&#10;Week 3: State management with Redux…"
+          placeholder="Type a subject, e.g.  JavaScript  ·  Machine Learning  ·  System Design&#10;&#10;…or paste notes:&#10;Week 1: JavaScript basics — variables, functions, promises.&#10;Week 2: React — components, JSX, hooks (useState, useEffect).&#10;Week 3: State management with Redux…"
           @keydown.ctrl.enter="generate"
         />
 
@@ -184,11 +185,11 @@ import { notesToGraph, importGraph, errorMessage } from '../services/api'
 const props = defineProps({ open: { type: Boolean, default: false } })
 const emit  = defineEmits(['update:open', 'imported'])
 
-const MIN_LENGTH = 20
+const MIN_LENGTH = 2
 const MAX_LENGTH = 8000
 
 const PHASES = [
-  'Reading your notes…',
+  'Reading what you wrote…',
   'Finding the key topics…',
   'Working out what to learn first…',
   'Linking topics together…',

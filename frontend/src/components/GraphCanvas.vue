@@ -7,6 +7,10 @@
     </div>
     <div ref="mount" v-show="topics.length > 0" />
 
+    <transition name="hint">
+      <div v-if="zoomHint" class="zoom-hint">Hold <kbd>Ctrl</kbd> and scroll to zoom</div>
+    </transition>
+
     <a-tooltip v-if="topics.length > 0" title="Show all topics">
       <a-button class="fit-btn" size="small" @click="fit()"><template #icon><ExpandOutlined /></template>Fit</a-button>
     </a-tooltip>
@@ -25,7 +29,7 @@
           <span class="line" :style="{ borderTopColor: key === 'RELATED_TO' ? '#8c8c8c' : r.color, borderTopStyle: r.dash ? 'dashed' : 'solid' }" />{{ r.short }}
         </span>
       </div>
-      <span class="legend-hint">Scroll to zoom · drag to move · hover a dot or line for details</span>
+      <span class="legend-hint">Ctrl + scroll to zoom · drag to move · hover a dot or line for details</span>
     </div>
   </div>
 </template>
@@ -57,6 +61,17 @@ let lastStructure = ''   // ids of topics + connections; the layout is only rebu
 let lastWidth = 0
 let lastCount = -1
 const nodeCache = new Map() // keep node objects (and their positions) between reloads
+const zoomHint  = ref(false)
+let hintTimer = null
+
+// A plain mouse wheel scrolls the page; only Ctrl/⌘ + wheel (or a trackpad pinch) zooms the graph.
+const isZoomGesture = (e) => e.type !== 'wheel' || e.ctrlKey || e.metaKey
+function onWheel(e) {
+  if (isZoomGesture(e) || !props.topics.length) return
+  zoomHint.value = true
+  clearTimeout(hintTimer)
+  hintTimer = setTimeout(() => { zoomHint.value = false }, 1400)
+}
 
 // ── Highlight logic ──────────────────────────────────────────────────────
 function activeIds() {
@@ -140,13 +155,15 @@ const LABEL_MIN_SCALE = 0.45
 // ── Gravity ──────────────────────────────────────────────────────────────
 // Topics that are not connected to each other repel and would drift apart forever,
 // forcing the view to zoom far out. A gentle pull towards the centre keeps every
-// group of topics close together.
-function gravityForce(strength = 0.05) {
+// group of topics close together. The pull is stronger vertically, in proportion
+// to the view's shape, so the graph spreads out to fill a wide view.
+function gravityForce(strength = 0.03) {
   let nodes = []
   function force(alpha) {
+    const aspect = Math.min(Math.max(lastWidth / props.height || 1, 1), 3)
     for (const n of nodes) {
       n.vx -= n.x * strength * alpha
-      n.vy -= n.y * strength * alpha
+      n.vy -= n.y * strength * aspect * 2 * alpha // labels are wide, so the label force pushes mostly up/down
     }
   }
   force.initialize = (n) => { nodes = n }
@@ -189,6 +206,7 @@ function init() {
   fg = ForceGraph()(mount.value)
     .height(props.height)
     .backgroundColor('transparent')
+    .enableZoomInteraction(isZoomGesture)
     .autoPauseRedraw(false)
     .nodeId('id')
     .nodeLabel(n => `${n.name} — ${STATUSES[n.status]?.label ?? ''}`)
@@ -222,7 +240,7 @@ function init() {
     })
 
   // Push topics further apart, and stop their name labels from overlapping.
-  fg.d3Force('charge').strength(-260).distanceMax(400)
+  fg.d3Force('charge').strength(-300).distanceMax(500)
   fg.d3Force('labels', labelCollisionForce())
   fg.d3Force('gravity', gravityForce())
   fg.d3Force('link').distance(l => (l.type === 'PREREQUISITE_OF' ? 60 : 75))
@@ -275,7 +293,7 @@ function resize() {
 
 /** Zoom so the whole graph fits in the view. */
 function fit(ms = 600) {
-  fg?.zoomToFit(ms, 40)
+  fg?.zoomToFit(ms, 80) // extra room so names to the right of edge dots are not cut off
 }
 
 /** Center and zoom on a topic. */
@@ -283,7 +301,7 @@ function focusOn(id) {
   const node = nodeCache.get(id)
   if (!fg || !node || node.x == null) return
   fg.centerAt(node.x, node.y, 800)
-  fg.zoom(3, 800)
+  fg.zoom(2.2, 800)
 }
 
 defineExpose({ focusOn, fit })
@@ -297,10 +315,13 @@ onMounted(() => {
   if (props.topics.length) init()
   ro = new ResizeObserver(resize)
   ro.observe(container.value)
+  container.value.addEventListener('wheel', onWheel, { passive: true })
 })
 
 onUnmounted(() => {
   ro?.disconnect()
+  container.value?.removeEventListener('wheel', onWheel)
+  clearTimeout(hintTimer)
   fg?._destructor?.()
 })
 </script>
@@ -325,6 +346,14 @@ onUnmounted(() => {
 }
 .legend-hint { color: rgba(255,255,255,0.35); font-size: 11px; margin-left: auto; }
 .legend-group { display: flex; flex-wrap: wrap; gap: 10px; }
+.zoom-hint {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
+  padding: 10px 18px; border-radius: 12px; font-size: 14px; color: #fff;
+  background: rgba(10, 11, 30, 0.82); border: 1px solid var(--gm-border); backdrop-filter: blur(6px);
+}
+.zoom-hint kbd { font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.08); }
+.hint-enter-active, .hint-leave-active { transition: opacity .25s; }
+.hint-enter-from, .hint-leave-to { opacity: 0; }
 .fit-btn { position: absolute; top: 10px; right: 10px; z-index: 2; opacity: 0.85; }
 .legend-item  { display: inline-flex; align-items: center; gap: 5px; }
 .dot  { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }

@@ -103,10 +103,50 @@ final class NotesToGraphTest extends TestCase
         $this->assertCount(AiService::MAX_DRAFT_TOPICS, $draft['topics']);
     }
 
-    public function testNotesMustBeLongEnoughText(): void
+    public function testNotesMustBeText(): void
     {
         $this->expectException(HttpException::class);
-        AiService::cleanNotes('too short');
+        AiService::cleanNotes('   x   ');
+    }
+
+    public function testMatchKnownMapsGenericVariantsToExistingTopics(): void
+    {
+        $known = ['javascript' => 'JavaScript', 'node.js' => 'Node.js', 'react' => 'React'];
+
+        $this->assertSame('JavaScript', AiService::matchKnown('javascript', $known));
+        $this->assertSame('JavaScript', AiService::matchKnown('JavaScript Basics', $known));
+        $this->assertSame('Node.js', AiService::matchKnown('Node.js Runtime', $known));
+        $this->assertSame('React', AiService::matchKnown('Introduction to React', $known));
+        $this->assertNull(AiService::matchKnown('Advanced JavaScript', $known), 'different topic');
+        $this->assertNull(AiService::matchKnown('Basics', $known));
+        $this->assertNull(AiService::matchKnown('Vue', $known));
+    }
+
+    public function testParseGraphDraftMergesVariantNamesIntoExistingTopics(): void
+    {
+        $reply = '{"topics": [{"name": "JavaScript Basics"}, {"name": "Closures"}, {"name": "javascript"}],
+                   "relations": [{"from": "JavaScript Basics", "to": "Closures", "type": "PREREQUISITE_OF"},
+                                 {"from": "Node.js Runtime", "to": "Closures", "type": "RELATED_TO"}]}';
+
+        $draft = AiService::parseGraphDraft($reply, ['JavaScript', 'Node.js']);
+
+        $this->assertSame(['JavaScript', 'Closures'], array_column($draft['topics'], 'name'));
+        $this->assertSame([
+            ['from' => 'JavaScript', 'to' => 'Closures', 'type' => 'PREREQUISITE_OF'],
+            ['from' => 'Node.js', 'to' => 'Closures', 'type' => 'RELATED_TO'],
+        ], $draft['relations']);
+    }
+
+    public function testShortInputIsTreatedAsASubjectToPlan(): void
+    {
+        $this->assertTrue(AiService::isSubject('Javascript course details'));
+        $this->assertFalse(AiService::isSubject(self::NOTES . "\n" . self::NOTES . "\nMore"));
+
+        $this->llm->willReply('{"topics": ["Python", "Pandas"]}');
+        $this->call('POST', '/api/ai/notes-to-graph', ['notes' => 'Python']);
+        $prompt = $this->llm->calls[0]['messages'][1]['content'];
+        $this->assertStringContainsString('learning roadmap', $prompt);
+        $this->assertStringContainsString('"Python"', $prompt);
     }
 
     // ── Endpoint: notes → draft ──────────────────────────────────────────
@@ -135,7 +175,7 @@ final class NotesToGraphTest extends TestCase
 
     public function testNotesToGraphErrors(): void
     {
-        $this->assertSame(400, $this->call('POST', '/api/ai/notes-to-graph', ['notes' => 'hi'])->status);
+        $this->assertSame(400, $this->call('POST', '/api/ai/notes-to-graph', ['notes' => ' '])->status);
         $this->assertSame(400, $this->call('POST', '/api/ai/notes-to-graph', ['notes' => ['x']])->status);
 
         $this->llm->willReply('{"topics": []}');

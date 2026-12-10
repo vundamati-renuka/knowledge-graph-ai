@@ -13,7 +13,10 @@ final class AiService
     public const MAX_MESSAGE_LENGTH  = 4000;
     public const RELATED_TOPIC_COUNT = 5;
 
-    public const MIN_NOTES_LENGTH    = 20;
+    public const MIN_NOTES_LENGTH    = 2;
+    /** Input this short (and on one or two lines) is a subject to plan, e.g. "JavaScript", not notes. */
+    public const MAX_SUBJECT_LENGTH  = 150;
+    public const ROADMAP_TOPICS      = '12-20';
     public const MAX_NOTES_LENGTH    = 8000;
     public const MAX_DRAFT_TOPICS    = 25;
     public const MAX_DRAFT_RELATIONS = 40;
@@ -103,12 +106,19 @@ final class AiService
             - Every relation must use topic names from your "topics" list or from the user's existing topics.
             PROMPT;
         if ($known !== []) {
-            $system .= "\n- The user already has these topics; reuse their exact spelling when they appear: " . implode(', ', $known) . '.';
+            $system .= "\n- The user already has these topics: " . implode(', ', $known) . '.'
+                . "\n- If one of your topics means the same as an existing topic, use the existing name exactly"
+                . ' (e.g. "TypeScript", not "TypeScript Basics"; "Node.js", not "Node.js Runtime"), so it links into their graph.';
         }
 
         $reply = $this->llm->chat([
             ['role' => 'system', 'content' => $system],
-            ['role' => 'user',   'content' => "My notes:\n\"\"\"\n$notes\n\"\"\""],
+            ['role' => 'user',   'content' => self::isSubject($notes)
+                ? "I want to learn: \"$notes\"\n"
+                  . 'This is a subject, not notes. Design a complete learning roadmap for it: ' . self::ROADMAP_TOPICS
+                  . ' important topics from beginner to advanced, with prerequisites in the right order. '
+                  . 'Ignore filler words such as "course", "details", "notes" or "roadmap" - they are not topics.'
+                : "My notes:\n\"\"\"\n$notes\n\"\"\""],
         ], json: true);
 
         $draft = self::parseGraphDraft($reply, $knownNames);
@@ -131,8 +141,9 @@ final class AiService
 
         $topics = [];
         $names  = []; // lower-case name => display name, for draft topics and known topics
-        foreach ($knownNames as $known) {
-            $names[mb_strtolower($known)] = $known;
+        $known  = []; // lower-case name => the user's spelling
+        foreach ($knownNames as $k) {
+            $names[mb_strtolower($k)] = $known[mb_strtolower($k)] = $k;
         }
         $draftKeys = [];
 
@@ -142,11 +153,17 @@ final class AiService
             }
             $item = is_string($item) ? ['name' => $item] : $item;
             $name = is_array($item) ? self::cleanText($item['name'] ?? null, TopicService::MAX_NAME_LENGTH, cut: false) : null;
-            if ($name === null || isset($draftKeys[mb_strtolower($name)])) {
+            if ($name === null) {
                 continue;
             }
-            // Use the spelling the user already has, e.g. "javascript" → "JavaScript".
-            $name = $names[mb_strtolower($name)] ?? $name;
+            // Reuse the user's topic when it is the same thing: "javascript" or
+            // "JavaScript Basics" → "JavaScript". Relations may still use the AI's name.
+            $original = $name;
+            $name     = self::matchKnown($name, $known) ?? $name;
+            $names[mb_strtolower($original)] ??= $name;
+            if (isset($draftKeys[mb_strtolower($name)])) {
+                continue;
+            }
             $draftKeys[mb_strtolower($name)] = true;
             $names[mb_strtolower($name)]     = $name;
 
@@ -168,8 +185,10 @@ final class AiService
             if (!is_array($item)) {
                 continue;
             }
-            $from = $names[mb_strtolower(self::cleanText($item['from'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '')] ?? null;
-            $to   = $names[mb_strtolower(self::cleanText($item['to'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '')] ?? null;
+            $from = self::cleanText($item['from'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '';
+            $to   = self::cleanText($item['to'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '';
+            $from = $names[mb_strtolower($from)] ?? self::matchKnown($from, $known);
+            $to   = $names[mb_strtolower($to)] ?? self::matchKnown($to, $known);
             $type = RelationType::tryFrom(strtoupper(trim((string) (is_string($item['type'] ?? null) ? $item['type'] : ''))));
             if ($from === null || $to === null || $type === null || mb_strtolower($from) === mb_strtolower($to)) {
                 continue;
@@ -193,10 +212,37 @@ final class AiService
         return ['topics' => $topics, 'relations' => $relations];
     }
 
+    /** A short one- or two-line input is a subject to plan a roadmap for, not notes to read. */
+    public static function isSubject(string $notes): bool
+    {
+        return mb_strlen($notes) <= self::MAX_SUBJECT_LENGTH && substr_count($notes, "\n") < 2;
+    }
+
+    /**
+     * The user's existing topic that this name means, if any: an exact (case-insensitive)
+     * match, or the same name with a generic word like "Basics" or "Introduction to" around it.
+     *
+     * @param array<string, string> $known  lower-case name => the user's spelling
+     */
+    public static function matchKnown(string $name, array $known): ?string
+    {
+        $key = mb_strtolower(trim($name));
+        if (isset($known[$key])) {
+            return $known[$key];
+        }
+        $core = trim((string) preg_replace(
+            ['/^(introduction to|intro to|basics of|fundamentals of|getting started with|learn)\s+/u',
+             '/\s+(basics|fundamentals|essentials|introduction|intro|runtime|framework|library|language|programming)$/u'],
+            '',
+            $key,
+        ));
+        return $core !== $key ? ($known[$core] ?? null) : null;
+    }
+
     public static function cleanNotes(mixed $notes): string
     {
         if (!is_string($notes) || mb_strlen(trim($notes)) < self::MIN_NOTES_LENGTH) {
-            throw HttpException::badRequest('Paste some notes first (at least ' . self::MIN_NOTES_LENGTH . ' characters)');
+            throw HttpException::badRequest('Type a subject (e.g. JavaScript) or paste some notes first');
         }
         $notes = trim($notes);
         if (mb_strlen($notes) > self::MAX_NOTES_LENGTH) {

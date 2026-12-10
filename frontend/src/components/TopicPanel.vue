@@ -41,7 +41,7 @@
           <a-divider style="margin:12px 0" />
           <a-typography-text type="secondary" style="font-size:12px">AI learning suggestion</a-typography-text>
           <a-skeleton v-if="aiLoading" active :paragraph="{ rows: 2 }" :title="false" style="margin-top:4px" />
-          <div v-else-if="aiText" class="ai-text">{{ aiText }}</div>
+          <div v-else-if="aiText" class="ai-text" v-html="renderMarkdown(aiText)" />
           <a-typography-text v-else-if="aiError" type="danger" style="display:block; font-size:12px">{{ aiError }}</a-typography-text>
         </a-tab-pane>
 
@@ -140,6 +140,7 @@ import {
   getTopic, updateTopic, deleteTopic, disconnectTopics,
   getLearningPath, getRecommendations, aiSuggestion, errorMessage,
 } from '../services/api'
+import { renderMarkdown } from '../utils/markdown'
 
 const props = defineProps({
   topicId: { type: String, required: true },
@@ -303,8 +304,13 @@ watch(tab, (t) => {
 .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
 .rec-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ai-text {
-  white-space: pre-wrap; font-size: 13px; margin-top: 6px; color: var(--gm-text);
+  font-size: 13px; margin-top: 6px; color: var(--gm-text); line-height: 1.6;
   padding: 10px 12px; border-radius: 10px; background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.2);
 }
 .rel-label { margin: 0 6px; }
+.ai-text :deep(p)      { margin: 0 0 6px; }
+.ai-text :deep(p:last-child) { margin-bottom: 0; }
+.ai-text :deep(ul)     { margin: 4px 0; padding-left: 20px; }
+.ai-text :deep(strong) { color: #fff; }
+.ai-text :deep(code)   { background: rgba(255,255,255,0.08); border-radius: 4px; padding: 1px 5px; color: #67e8f9; }
 </style>

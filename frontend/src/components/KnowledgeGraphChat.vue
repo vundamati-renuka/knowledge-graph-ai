@@ -91,6 +91,7 @@
 import { ref, watch, nextTick, computed } from 'vue'
 import { RobotOutlined, UserOutlined, SendOutlined } from '@ant-design/icons-vue'
 import { chatWithGraph } from '../services/api'
+import { renderMarkdown } from '../utils/markdown'
 
 const props = defineProps({
   selectedTopic: { type: String, default: '' },
@@ -137,18 +138,6 @@ const send = async () => {
   }
 }
 
-function renderMarkdown(text) {
-  return text
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g,    '<em>$1</em>')
-    .replace(/`([^`]+)`/g,    '<code>$1</code>')
-    .replace(/^#{1,3}\s+(.+)$/gm, '<h3>$1</h3>')
-    .replace(/^\s*[-*]\s+(.+)$/gm, '<li>$1</li>')
-    .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
-    .replace(/\n\n/g, '</p><p>')
-    .replace(/^(?!<[hul])(.+)$/gm, (m) => m.startsWith('<') ? m : `<p>${m}</p>`)
-}
 
 const contextBannerStyle = {
   background:'rgba(139,92,246,0.12)', border:'1px solid rgba(139,92,246,0.35)', borderRadius:'10px',

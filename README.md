@@ -8,7 +8,7 @@ Map what you are learning as a graph of connected topics. GraphMind tells you **
 
 ## Features
 
-- **✨ Notes → Graph** – paste a syllabus, roadmap or study notes; the AI extracts the topics (with category and difficulty) and the typed connections between them. You review a live preview — new topics glow, topics you already have are reused, not duplicated — tick what to keep, and import it in one click. Connections that would break the rules (e.g. a prerequisite loop) are skipped and reported, never half-saved.
+- **✨ Notes → Graph** – type just a subject ("JavaScript") to get a full beginner-to-advanced roadmap, or paste a syllabus, roadmap or study notes; the AI extracts the topics (with category and difficulty) and the typed connections between them. You review a live preview — new topics glow, topics you already have are reused, not duplicated (even when the AI says "JavaScript Basics" for your "JavaScript") — tick what to keep, and import it in one click. Connections that would break the rules (e.g. a prerequisite loop) are skipped and reported, never half-saved.
 - **Typed connections** – topics are linked with a meaning, not just "related":
   | Type | Reads as |
   | --- | --- |
