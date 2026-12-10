@@ -1,0 +1,110 @@
+# GraphMind – AI Knowledge Graph
+
+Map what you are learning as a graph of connected topics. GraphMind tells you **what to learn first** (prerequisite order), **what to learn next**, tracks your progress, and has an AI assistant that knows your graph.
+
+**Stack:** Vue 3 · Ant Design Vue · force-graph · PHP 8.2 (no framework) · Neo4j (Cypher) · Groq LLM API · PHPUnit
+
+---
+
+## Features
+
+- **Typed connections** – topics are linked with a meaning, not just "related":
+  | Type | Reads as |
+  | --- | --- |
+  | `PREREQUISITE_OF` | JavaScript *must be learned before* React |
+  | `PART_OF` | Cypher *is part of* Neo4j |
+  | `USES` | Laravel *uses* Composer |
+  | `ALTERNATIVE_TO` | Vue *is an alternative to* React |
+  | `RELATED_TO` | general link |
+- **Learning path** – for any topic, every prerequisite (any depth, found with a variable-length Cypher match) in a valid order, computed with **Kahn's topological sort**. Easier topics come first; loops are prevented when connecting.
+- **Progress tracking** – mark topics *Not started / Learning / Mastered*; saved in Neo4j. The path shows which steps are ready.
+- **What next** – recommendations from the graph: topics this one unlocks first, then related ones, skipping what you have mastered.
+- **AI assistant (GraphRAG)** – the chat receives the selected topic's typed connections and your progress as context.
+- **AI ideas** – suggests related topics; you choose which to add.
+- **Notes, category, difficulty** per topic.
+
+---
+
+## Folder structure
+
+```
+GraphMind/
+├── backend/
+│   ├── public/index.php        ← entry point (CORS + front controller)
+│   ├── src/
+│   │   ├── App.php             ← wiring + routes
+│   │   ├── Domain/             ← RelationType, TopicStatus enums
+│   │   ├── Config/             ← .env loader, Neo4j HTTP client
+│   │   ├── Http/               ← Request, Response, Router
+│   │   ├── Controllers/        ← TopicController, AiController
+│   │   ├── Services/           ← TopicService, LearningPathService, AiService, GroqClient
+│   │   └── Repositories/       ← GraphRepository interface + Neo4j implementation
+│   ├── bin/                    ← setup-neo4j, import-mysql, seed-demo scripts
+│   ├── tests/                  ← PHPUnit tests (in-memory graph + fake LLM, no DB needed)
+│   └── .env.example            ← copy to .env
+├── frontend/src/
+│   ├── App.vue                 ← layout and state
+│   ├── components/             ← GraphCanvas, TopicPanel, AddTopicCard, ConnectTopicsCard, KnowledgeGraphChat
+│   ├── constants.js            ← colours/labels for statuses and connection types
+│   └── services/api.js
+├── database/schema.sql         ← legacy MySQL schema (v1), used only by the import script
+└── start-backend.bat / start-frontend.bat
+```
+
+### Design notes
+- **Repository pattern** – services depend on the `GraphRepository` interface. The app uses `Neo4jGraphRepository`; tests use an in-memory implementation, so the whole API is tested without a database.
+- **Algorithms in plain PHP** – the learning-path order (topological sort) lives in `LearningPathService`, separate from storage, and is unit-tested.
+- **LLM behind an interface** – `LlmClient` is implemented by `GroqClient`; tests use a fake.
+- **Safe errors** – expected errors return JSON with the right status (400/404/409/422/502/503); unexpected errors are logged and return a generic 500.
+
+### Graph model (Neo4j)
+```
+(:Topic {id, name, nameKey, category, difficulty, status, description, notes})
+(:Topic)-[:PREREQUISITE_OF | PART_OF | USES | ALTERNATIVE_TO | RELATED_TO]->(:Topic)
+```
+Constraints: `Topic.id` unique, `Topic.nameKey` (lower-case name) unique.
+
+---
+
+## Setup (Windows)
+
+1. **Neo4j** – install [Neo4j Desktop](https://neo4j.com/download/), create a database and start it.
+2. **Backend settings**
+   ```
+   cd backend
+   copy .env.example .env
+   ```
+   Edit `backend/.env`: Neo4j password and your Groq API key (https://console.groq.com/keys). `.env` is git-ignored.
+3. **Install and prepare the database**
+   ```
+   composer install
+   php bin/setup-neo4j.php   # constraints (safe to re-run)
+   php bin/seed-demo.php     # optional: ~40 full-stack + AI topics with real prerequisites
+   ```
+4. **Start** – double-click `start-backend.bat` (http://localhost:8000) and `start-frontend.bat` (http://localhost:5173).
+5. **Tests** – `cd backend && php vendor/bin/phpunit`
+
+Upgrading from the MySQL version? Start MySQL and run `php bin/import-mysql.php` (reads MySQL only; old links become `RELATED_TO`).
+
+---
+
+## API
+
+| Method | URL | Description |
+| --- | --- | --- |
+| GET | `/api/health` | Health check |
+| GET | `/api/graph` | `{topics: [...], relations: [{from, to, type}]}` |
+| GET | `/api/relation-types` | Available connection types |
+| POST | `/api/topics` | Add — `{"name", "category"?, "difficulty"?, "description"?}` |
+| GET | `/api/topics/{id}` | Topic with its connections |
+| PATCH | `/api/topics/{id}` | Update — `{"status": "mastered", "notes": "..."}` etc. |
+| DELETE | `/api/topics/{id}` | Delete topic and its connections |
+| GET | `/api/topics/{id}/learning-path` | Ordered prerequisites with progress |
+| GET | `/api/topics/{id}/recommendations` | What to learn next, with reasons |
+| POST | `/api/relations` | Connect — `{"from", "to", "type"}` |
+| DELETE | `/api/relations?from=&to=&type=` | Remove a connection |
+| GET | `/api/ai/suggestion?topic=` | AI 3-step learning suggestion |
+| GET | `/api/ai/related?topic=` | 5 AI-suggested related topics |
+| POST | `/api/ai/chat` | Chat with the AI, using the selected topic's graph context |
+
+Errors are returned as `{"error": "message"}`.

@@ -1,0 +1,16 @@
+# Secrets
+.env
+backend/.env
+
+# Dependencies
+node_modules/
+backend/vendor/
+
+# Build output
+frontend/dist/
+dist/
+
+# Misc
+.phpunit.result.cache
+.phpunit.cache/
+*.log
