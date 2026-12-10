@@ -35,6 +35,15 @@ final class TopicController
         return Response::json($this->topics->add($r->body), 201);
     }
 
+    /**
+     * POST /api/graph/import  {"topics": [{"name", ...}], "relations": [{"from", "to", "type"}]}
+     * Relations use topic names. → {created, reused, connected, skipped}
+     */
+    public function import(Request $r): Response
+    {
+        return Response::json($this->topics->importDraft($r->input('topics'), $r->input('relations', [])), 201);
+    }
+
     /** GET /api/topics/{id} → topic + connections */
     public function show(Request $r): Response
     {

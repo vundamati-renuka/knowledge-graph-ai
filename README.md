@@ -8,6 +8,7 @@ Map what you are learning as a graph of connected topics. GraphMind tells you **
 
 ## Features
 
+- **✨ Notes → Graph** – paste a syllabus, roadmap or study notes; the AI extracts the topics (with category and difficulty) and the typed connections between them. You review a live preview — new topics glow, topics you already have are reused, not duplicated — tick what to keep, and import it in one click. Connections that would break the rules (e.g. a prerequisite loop) are skipped and reported, never half-saved.
 - **Typed connections** – topics are linked with a meaning, not just "related":
   | Type | Reads as |
   | --- | --- |
@@ -54,6 +55,7 @@ GraphMind/
 ### Design notes
 - **Repository pattern** – services depend on the `GraphRepository` interface. The app uses `Neo4jGraphRepository`; tests use an in-memory implementation, so the whole API is tested without a database.
 - **Algorithms in plain PHP** – the learning-path order (topological sort) lives in `LearningPathService`, separate from storage, and is unit-tested.
+- **AI output is never trusted** – the notes-to-graph reply is validated item by item (names, lengths, relation types, unknown topics, duplicates) and saved only after the user reviews it, through the same rules as manual edits.
 - **LLM behind an interface** – `LlmClient` is implemented by `GroqClient`; tests use a fake.
 - **Safe errors** – expected errors return JSON with the right status (400/404/409/422/502/503); unexpected errors are logged and return a generic 500.
 
@@ -106,5 +108,7 @@ Upgrading from the MySQL version? Start MySQL and run `php bin/import-mysql.php`
 | GET | `/api/ai/suggestion?topic=` | AI 3-step learning suggestion |
 | GET | `/api/ai/related?topic=` | 5 AI-suggested related topics |
 | POST | `/api/ai/chat` | Chat with the AI, using the selected topic's graph context |
+| POST | `/api/ai/notes-to-graph` | Draft topics + connections from notes — `{"notes"}` (nothing saved) |
+| POST | `/api/graph/import` | Import a reviewed draft — `{"topics": [{name, ...}], "relations": [{from, to, type}]}` (names, not ids) |
 
 Errors are returned as `{"error": "message"}`.

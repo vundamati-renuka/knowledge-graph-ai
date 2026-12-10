@@ -30,7 +30,18 @@ final class AiController
         return Response::json($this->ai->relatedTopics($topic));
     }
 
-    /** POST /api/ai/chat  {"messages": [...], "selectedTopic": "Vue"}  → {"reply": "..."} */
+    /**
+     * POST /api/ai/notes-to-graph  {"notes": "..."}
+     * → {"topics": [{name, category, difficulty, description, existingId, status}], "relations": [{from, to, type}]}
+     * A draft only: nothing is saved until the user imports it.
+     */
+    public function notesToGraph(Request $r): Response
+    {
+        $draft = $this->ai->notesToGraph($r->input('notes'), $this->topics->names());
+        return Response::json($this->topics->annotateDraft($draft));
+    }
+
+    /** POST /api/ai/chat {"messages": [...], "selectedTopic": "Vue"}  → {"reply": "..."} */
     public function chat(Request $r): Response
     {
         $selected = $r->input('selectedTopic', '');

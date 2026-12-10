@@ -38,6 +38,7 @@ final class App
         // Graph and topics
         $r->get('/api/graph',                          [$topics, 'graph']);
         $r->get('/api/relation-types',                 [$topics, 'relationTypes']);
+        $r->post('/api/graph/import',                  [$topics, 'import']);
         $r->post('/api/topics',                        [$topics, 'store']);
         $r->get('/api/topics/{id}',                    [$topics, 'show']);
         $r->patch('/api/topics/{id}',                  [$topics, 'update']);
@@ -53,6 +54,7 @@ final class App
         $r->get('/api/ai/suggestion',                  [$ai, 'suggestion']);
         $r->get('/api/ai/related',                     [$ai, 'related']);
         $r->post('/api/ai/chat',                       [$ai, 'chat']);
+        $r->post('/api/ai/notes-to-graph',             [$ai, 'notesToGraph']);
     }
 
     /** Build the app from backend/.env settings. */

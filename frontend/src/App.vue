@@ -8,7 +8,12 @@
         <a-typography-title :level="4" style="color:#fff; margin:0; letter-spacing:1px">GraphMind</a-typography-title>
         <a-tag color="blue" style="margin-left:8px">Neo4j · Groq AI</a-tag>
       </a-space>
-      <a-typography-text style="color:#8c8c8c; font-size:12px">Your learning, as a knowledge graph</a-typography-text>
+      <a-space :size="16">
+        <a-typography-text class="tagline" style="color:#8c8c8c; font-size:12px">Your learning, as a knowledge graph</a-typography-text>
+        <a-button class="magic-btn" @click="notesOpen = true">
+          <template #icon><ThunderboltFilled /></template>Notes → Graph
+        </a-button>
+      </a-space>
     </a-layout-header>
 
     <a-layout-content style="padding:20px 24px">
@@ -36,6 +41,15 @@
         <!-- Left: add & connect -->
         <a-col :xs="24" :lg="7">
           <a-space direction="vertical" :size="12" style="width:100%">
+            <div class="magic-card" @click="notesOpen = true">
+              <div class="magic-card-icon"><ThunderboltFilled /></div>
+              <div>
+                <div class="magic-card-title">Build from your notes</div>
+                <div class="magic-card-sub">Paste a syllabus or roadmap — AI turns it into connected topics in seconds.</div>
+              </div>
+              <RightOutlined class="magic-card-arrow" />
+            </div>
+
             <AddTopicCard :existing-names="topicNames" :selected-name="selectedTopic?.name ?? ''" @added="onAdded" />
             <ConnectTopicsCard :topics="graph.topics" :selected-id="selectedId" @connected="onGraphChanged" />
 
@@ -73,6 +87,7 @@
                 :relations="graph.relations"
                 :selected-id="selectedId"
                 :highlight-ids="pathIds"
+                :glow-ids="glowIds"
                 @select="select"
                 @clear="clearSelection"
               />
@@ -100,6 +115,8 @@
     </a-layout-content>
   </a-layout>
 
+  <NotesToGraph v-model:open="notesOpen" @imported="onImported" />
+
   <KnowledgeGraphChat
     :selected-topic="selectedTopic?.name ?? ''"
     :open="chatOpen"
@@ -111,8 +128,9 @@
 import { ref, computed, onMounted } from 'vue'
 import {
   ApartmentOutlined, CheckCircleOutlined, ClusterOutlined, ReadOutlined,
-  SearchOutlined, ShareAltOutlined,
+  SearchOutlined, ShareAltOutlined, ThunderboltFilled, RightOutlined,
 } from '@ant-design/icons-vue'
+import NotesToGraph from './components/NotesToGraph.vue'
 import GraphCanvas from './components/GraphCanvas.vue'
 import TopicPanel from './components/TopicPanel.vue'
 import AddTopicCard from './components/AddTopicCard.vue'
@@ -130,6 +148,9 @@ const chatOpen   = ref(false)
 const loadError  = ref('')
 const version    = ref(0)       // bumped when the graph changes, so the topic panel refreshes
 const canvas     = ref(null)
+const notesOpen  = ref(false)
+const glowIds    = ref([])      // topics just added from notes: they pulse for a few seconds
+let glowTimer = null
 
 // ── Derived ────────────────────────────────────────────────────────────────
 const selectedTopic = computed(() => graph.value.topics.find(t => t.id === selectedId.value) ?? null)
@@ -181,6 +202,15 @@ async function onAdded(topic) {
   select(topic.id)
 }
 
+async function onImported({ created }) {
+  clearSelection()
+  await loadGraph()
+  glowIds.value = created.map(t => t.id)
+  clearTimeout(glowTimer)
+  glowTimer = setTimeout(() => { glowIds.value = [] }, 9000)
+  setTimeout(() => canvas.value?.fit(), 1600) // after the new topics settle into place
+}
+
 async function onDeleted() {
   clearSelection()
   await loadGraph()
@@ -189,7 +219,7 @@ async function onDeleted() {
 onMounted(loadGraph)
 
 const howToUse = [
-  { title: 'Add topics',          description: 'Type a topic (e.g. JavaScript, React) and click Add. Use "AI: suggest" for ideas.', status: 'process' },
+  { title: 'Start from notes',    description: 'Click "Build from your notes" and paste a syllabus or roadmap — or add topics one by one below.', status: 'process' },
   { title: 'Connect them',        description: 'Pick a type, e.g. JavaScript "must be learned before" React.', status: 'wait' },
   { title: 'Track your progress', description: 'Click a topic and mark it Learning or Mastered — it is saved.', status: 'wait' },
   { title: 'Follow the path',     description: 'Open "Learning path" to see what to learn first, in order.', status: 'wait' },
@@ -203,4 +233,34 @@ const howToUse = [
   padding: 0 32px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
 }
 .card { border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+.magic-btn {
+  border: none; border-radius: 18px; font-weight: 600; color: #fff;
+  background: linear-gradient(135deg, #9254de, #1677ff);
+  box-shadow: 0 0 18px rgba(146, 84, 222, 0.55);
+}
+.magic-btn:hover { color: #fff !important; filter: brightness(1.12); }
+
+.magic-card {
+  position: relative; overflow: hidden; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; color: #fff;
+  background: radial-gradient(circle at 0% 0%, #6d3bbf 0%, transparent 60%), linear-gradient(135deg, #1a1446, #302b63);
+  box-shadow: 0 6px 20px rgba(48, 43, 99, 0.35);
+  transition: transform .2s, box-shadow .2s;
+}
+.magic-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(114, 46, 209, 0.45); }
+.magic-card::after { /* moving shine */
+  content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.14), transparent);
+  animation: shine 3.5s ease-in-out infinite;
+}
+@keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+.magic-card-icon {
+  width: 38px; height: 38px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 18px;
+  background: linear-gradient(135deg, #9254de, #1677ff); box-shadow: 0 0 16px rgba(146, 84, 222, 0.7);
+}
+.magic-card-title { font-weight: 700; font-size: 14px; }
+.magic-card-sub   { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 2px; }
+.magic-card-arrow { margin-left: auto; opacity: 0.7; }
+@media (max-width: 768px) { .tagline { display: none; } }
 </style>

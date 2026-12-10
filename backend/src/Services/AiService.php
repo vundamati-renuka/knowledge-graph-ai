@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace GraphMind\Services;
 
+use GraphMind\Domain\RelationType;
 use GraphMind\Exceptions\HttpException;
 
 /** All prompts sent to the LLM live here. */
@@ -11,6 +12,13 @@ final class AiService
     public const MAX_CHAT_MESSAGES   = 20;
     public const MAX_MESSAGE_LENGTH  = 4000;
     public const RELATED_TOPIC_COUNT = 5;
+
+    public const MIN_NOTES_LENGTH    = 20;
+    public const MAX_NOTES_LENGTH    = 8000;
+    public const MAX_DRAFT_TOPICS    = 25;
+    public const MAX_DRAFT_RELATIONS = 40;
+    /** How many existing topic names we show the AI so it reuses their exact spelling. */
+    private const MAX_KNOWN_NAMES    = 150;
 
     public function __construct(private readonly LlmClient $llm)
     {
@@ -59,6 +67,165 @@ final class AiService
         $system .= "\nUse plain text; prefer short paragraphs or bullet lists.";
 
         return $this->llm->chat([['role' => 'system', 'content' => $system], ...$history]);
+    }
+
+    /**
+     * Read free-form notes (a course outline, a roadmap, lecture notes…) and turn them
+     * into a draft graph: topics plus typed, directed connections between them.
+     * Nothing is saved here — the user reviews the draft first.
+     *
+     * @param list<string> $knownNames  Topics already in the user's graph.
+     * @return array{topics: list<array>, relations: list<array{from: string, to: string, type: string}>}
+     */
+    public function notesToGraph(mixed $notes, array $knownNames = []): array
+    {
+        $notes = self::cleanNotes($notes);
+
+        $types = implode("\n", array_map(
+            fn (RelationType $t) => "- {$t->value}: A {$t->label()} B",
+            RelationType::cases(),
+        ));
+        $known = array_slice($knownNames, 0, self::MAX_KNOWN_NAMES);
+        $max   = self::MAX_DRAFT_TOPICS;
+
+        $system = <<<PROMPT
+            You turn study notes into a knowledge graph of technical learning topics.
+            Reply only with JSON in exactly this form:
+            {"topics": [{"name": "React", "category": "Frontend", "difficulty": 3, "description": "One short sentence."}],
+             "relations": [{"from": "JavaScript", "to": "React", "type": "PREREQUISITE_OF"}]}
+
+            Rules:
+            - At most $max topics: the important concepts, tools and skills in the notes. Short names (1-4 words), no duplicates.
+            - difficulty is a whole number 1 (beginner) to 5 (expert). category is one or two words.
+            - Relation types, read as "from <type> to":
+            $types
+            - Prefer PREREQUISITE_OF when one topic should be learned before another. Never create loops of PREREQUISITE_OF.
+            - Every relation must use topic names from your "topics" list or from the user's existing topics.
+            PROMPT;
+        if ($known !== []) {
+            $system .= "\n- The user already has these topics; reuse their exact spelling when they appear: " . implode(', ', $known) . '.';
+        }
+
+        $reply = $this->llm->chat([
+            ['role' => 'system', 'content' => $system],
+            ['role' => 'user',   'content' => "My notes:\n\"\"\"\n$notes\n\"\"\""],
+        ], json: true);
+
+        $draft = self::parseGraphDraft($reply, $knownNames);
+        if ($draft['topics'] === []) {
+            throw new HttpException('The AI could not find any topics in these notes. Try adding more detail.', 422);
+        }
+        return $draft;
+    }
+
+    /**
+     * Validate an LLM reply into a clean draft graph. Bad items are dropped, not fatal.
+     * Relations may point at draft topics or at topics already in the graph.
+     *
+     * @param list<string> $knownNames
+     * @return array{topics: list<array>, relations: list<array{from: string, to: string, type: string}>}
+     */
+    public static function parseGraphDraft(string $reply, array $knownNames = []): array
+    {
+        $data = self::decodeJson($reply);
+
+        $topics = [];
+        $names  = []; // lower-case name => display name, for draft topics and known topics
+        foreach ($knownNames as $known) {
+            $names[mb_strtolower($known)] = $known;
+        }
+        $draftKeys = [];
+
+        foreach ((array) ($data['topics'] ?? []) as $item) {
+            if (count($topics) >= self::MAX_DRAFT_TOPICS) {
+                break;
+            }
+            $item = is_string($item) ? ['name' => $item] : $item;
+            $name = is_array($item) ? self::cleanText($item['name'] ?? null, TopicService::MAX_NAME_LENGTH, cut: false) : null;
+            if ($name === null || isset($draftKeys[mb_strtolower($name)])) {
+                continue;
+            }
+            // Use the spelling the user already has, e.g. "javascript" → "JavaScript".
+            $name = $names[mb_strtolower($name)] ?? $name;
+            $draftKeys[mb_strtolower($name)] = true;
+            $names[mb_strtolower($name)]     = $name;
+
+            $difficulty = $item['difficulty'] ?? null;
+            $topics[] = [
+                'name'        => $name,
+                'category'    => self::cleanText($item['category'] ?? null, TopicService::MAX_CATEGORY_LENGTH),
+                'difficulty'  => is_numeric($difficulty) ? max(1, min(5, (int) round((float) $difficulty))) : null,
+                'description' => self::cleanText($item['description'] ?? null, TopicService::MAX_DESCRIPTION_LENGTH),
+            ];
+        }
+
+        $relations = [];
+        $seen      = [];
+        foreach ((array) ($data['relations'] ?? []) as $item) {
+            if (count($relations) >= self::MAX_DRAFT_RELATIONS) {
+                break;
+            }
+            if (!is_array($item)) {
+                continue;
+            }
+            $from = $names[mb_strtolower(self::cleanText($item['from'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '')] ?? null;
+            $to   = $names[mb_strtolower(self::cleanText($item['to'] ?? null, TopicService::MAX_NAME_LENGTH) ?? '')] ?? null;
+            $type = RelationType::tryFrom(strtoupper(trim((string) (is_string($item['type'] ?? null) ? $item['type'] : ''))));
+            if ($from === null || $to === null || $type === null || mb_strtolower($from) === mb_strtolower($to)) {
+                continue;
+            }
+            // At least one end must be new, otherwise it's not from these notes' topics.
+            if (!isset($draftKeys[mb_strtolower($from)]) && !isset($draftKeys[mb_strtolower($to)])) {
+                continue;
+            }
+            $pair = [mb_strtolower($from), mb_strtolower($to)];
+            if ($type->isSymmetric()) {
+                sort($pair);
+            }
+            $key = $type->value . ':' . implode('>', $pair);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key]  = true;
+            $relations[] = ['from' => $from, 'to' => $to, 'type' => $type->value];
+        }
+
+        return ['topics' => $topics, 'relations' => $relations];
+    }
+
+    public static function cleanNotes(mixed $notes): string
+    {
+        if (!is_string($notes) || mb_strlen(trim($notes)) < self::MIN_NOTES_LENGTH) {
+            throw HttpException::badRequest('Paste some notes first (at least ' . self::MIN_NOTES_LENGTH . ' characters)');
+        }
+        $notes = trim($notes);
+        if (mb_strlen($notes) > self::MAX_NOTES_LENGTH) {
+            throw HttpException::badRequest('Notes must be at most ' . self::MAX_NOTES_LENGTH . ' characters');
+        }
+        return $notes;
+    }
+
+    /** Collapse whitespace; null when empty. Long text is cut (or rejected when $cut is false). */
+    private static function cleanText(mixed $value, int $max, bool $cut = true): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $value = trim((string) preg_replace('/\s+/u', ' ', $value));
+        if ($value === '' || (!$cut && mb_strlen($value) > $max)) {
+            return null;
+        }
+        return mb_substr($value, 0, $max);
+    }
+
+    /** Decode JSON, also when the model wrapped it in extra text. */
+    private static function decodeJson(string $reply): array
+    {
+        $decoded = json_decode($reply, true);
+        if (!is_array($decoded) && preg_match('/[\[{][\s\S]*[\]}]/', $reply, $m)) {
+            $decoded = json_decode($m[0], true);
+        }
+        return is_array($decoded) ? $decoded : [];
     }
 
     /**

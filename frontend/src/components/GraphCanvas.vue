@@ -1,9 +1,9 @@
 <template>
   <div>
-  <div ref="container" class="graph-area">
-    <div v-if="topics.length === 0" class="graph-empty">
+  <div ref="container" class="graph-area" :style="{ minHeight: height + 'px' }">
+    <div v-if="topics.length === 0" class="graph-empty" :style="{ height: height + 'px' }">
       <ClusterOutlined style="font-size:48px; color:#303060; margin-bottom:12px" />
-      <span>No topics yet. Add some topics to get started!</span>
+      <span>{{ emptyText }}</span>
     </div>
     <div ref="mount" v-show="topics.length > 0" />
 
@@ -14,7 +14,7 @@
   </div>
 
   <!-- Legend (below the graph, so it never covers topics) -->
-    <div v-if="topics.length > 0" class="legend">
+    <div v-if="topics.length > 0 && showLegend" class="legend">
       <div class="legend-group">
         <span v-for="(s, key) in STATUSES" :key="key" class="legend-item">
           <span class="dot" :style="{ background: s.color }" />{{ s.label }}
@@ -42,6 +42,9 @@ const props = defineProps({
   selectedId:   { type: String, default: '' },
   highlightIds: { type: Array, default: () => [] }, // e.g. a learning path
   height:       { type: Number, default: 480 },
+  glowIds:      { type: Array, default: () => [] }, // e.g. topics just added: drawn with a pulsing ring
+  showLegend:   { type: Boolean, default: true },
+  emptyText:    { type: String, default: 'No topics yet. Add some topics to get started!' },
 })
 const emit = defineEmits(['select', 'clear'])
 
@@ -80,6 +83,14 @@ function drawNode(node, ctx, scale) {
   const color    = STATUSES[node.status]?.color ?? STATUSES.not_started.color
 
   ctx.globalAlpha = dimmed ? 0.2 : 1
+  if (props.glowIds.includes(node.id)) {
+    const pulse = (Math.sin(Date.now() / 260) + 1) / 2   // 0..1, animates because redraw never pauses
+    ctx.beginPath()
+    ctx.arc(node.x, node.y, size + 4 + pulse * 4, 0, 2 * Math.PI)
+    ctx.strokeStyle = `rgba(255, 214, 102, ${0.35 + pulse * 0.5})`
+    ctx.lineWidth = 2 / Math.max(scale, 0.5)
+    ctx.stroke()
+  }
   if (selected) {
     ctx.beginPath()
     ctx.arc(node.x, node.y, size + 5, 0, 2 * Math.PI)
@@ -274,13 +285,12 @@ onUnmounted(() => {
 <style scoped>
 .graph-area {
   position: relative;
-  min-height: 480px;
   background: linear-gradient(135deg, #0f0c29 0%, #1a1a4e 100%);
   overflow: hidden;
 }
 .graph-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  height: 480px; color: #606080;
+  color: #606080;
 }
 .legend {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px;

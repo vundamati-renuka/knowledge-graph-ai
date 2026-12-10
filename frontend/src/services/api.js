@@ -18,6 +18,10 @@ export const getRecommendations = (id)          => http.get(`/topics/${encodeURI
 export const connectTopics    = (from, to, type) => http.post('/relations', { from, to, type }).then(r => r.data)
 export const disconnectTopics = (from, to, type) => http.delete('/relations', { params: { from, to, type } })
 
+// Notes → graph: the AI drafts topics + connections, the user reviews, then imports.
+export const notesToGraph = (notes)                 => http.post('/ai/notes-to-graph', { notes }).then(r => r.data)
+export const importGraph  = ({ topics, relations }) => http.post('/graph/import', { topics, relations }).then(r => r.data)
+
 // AI
 export const aiSuggestion = (topic) => http.get('/ai/suggestion', { params: { topic } }).then(r => r.data.suggestion)
 export const aiRelated    = (topic) => http.get('/ai/related', { params: { topic } }).then(r => r.data)

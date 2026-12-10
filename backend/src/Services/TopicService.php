@@ -15,6 +15,8 @@ final class TopicService
     public const MAX_CATEGORY_LENGTH    = 50;
     public const MAX_DESCRIPTION_LENGTH = 500;
     public const MAX_NOTES_LENGTH       = 5000;
+    public const MAX_IMPORT_TOPICS      = 50;
+    public const MAX_IMPORT_RELATIONS   = 100;
 
     public function __construct(private readonly GraphRepository $graph)
     {
@@ -126,6 +128,96 @@ final class TopicService
             }
         }
         return $result;
+    }
+
+    /** @return list<string> Every topic name in the graph. */
+    public function names(): array
+    {
+        return array_column($this->graph->graph()['topics'], 'name');
+    }
+
+    /**
+     * Mark which draft topics are already in the graph, so the user sees what is new.
+     *
+     * @param array{topics: list<array>, relations: list<array>} $draft
+     */
+    public function annotateDraft(array $draft): array
+    {
+        foreach ($draft['topics'] as &$topic) {
+            $existing = $this->graph->findByName($topic['name']);
+            $topic['existingId'] = $existing['id'] ?? null;
+            $topic['status']     = $existing['status'] ?? TopicStatus::NOT_STARTED->value;
+        }
+        return $draft;
+    }
+
+    /**
+     * Add a reviewed draft to the graph. Topics that already exist are reused, not duplicated.
+     * Each connection goes through the normal rules (no self-links, no prerequisite loops);
+     * ones that break a rule are skipped and reported instead of failing the whole import.
+     *
+     * @return array{created: list<array>, reused: list<array>, connected: list<array>, skipped: list<array>}
+     */
+    public function importDraft(mixed $topics, mixed $relations): array
+    {
+        if (!is_array($topics) || !array_is_list($topics) || $topics === []) {
+            throw HttpException::badRequest('topics must be a non-empty list');
+        }
+        $relations ??= [];
+        if (!is_array($relations) || !array_is_list($relations)) {
+            throw HttpException::badRequest('relations must be a list');
+        }
+        if (count($topics) > self::MAX_IMPORT_TOPICS || count($relations) > self::MAX_IMPORT_RELATIONS) {
+            throw HttpException::badRequest(
+                'You can import at most ' . self::MAX_IMPORT_TOPICS . ' topics and ' . self::MAX_IMPORT_RELATIONS . ' connections at once',
+            );
+        }
+
+        // Validate everything before writing anything.
+        $clean = [];
+        foreach ($topics as $t) {
+            if (!is_array($t)) {
+                throw HttpException::badRequest('Each topic must be an object with a name');
+            }
+            $name = self::cleanName($t['name'] ?? null);
+            $clean[mb_strtolower($name)] ??= [$name, self::cleanProps(array_intersect_key($t, array_flip(['category', 'difficulty', 'description'])))];
+        }
+
+        $byName  = [];
+        $created = [];
+        $reused  = [];
+        foreach ($clean as $key => [$name, $props]) {
+            $existing = $this->graph->findByName($name);
+            if ($existing !== null) {
+                $reused[] = $byName[$key] = $existing;
+            } else {
+                $created[] = $byName[$key] = $this->graph->addTopic($name, $props);
+            }
+        }
+
+        $connected = [];
+        $skipped   = [];
+        foreach ($relations as $r) {
+            $fromName = is_array($r) && is_string($r['from'] ?? null) ? trim($r['from']) : '';
+            $toName   = is_array($r) && is_string($r['to'] ?? null) ? trim($r['to']) : '';
+            $typeIn   = is_array($r) ? ($r['type'] ?? null) : null;
+            $entry    = ['from' => $fromName, 'to' => $toName, 'type' => is_string($typeIn) ? strtoupper($typeIn) : ''];
+
+            $from = $byName[mb_strtolower($fromName)] ?? ($fromName !== '' ? $this->graph->findByName($fromName) : null);
+            $to   = $byName[mb_strtolower($toName)] ?? ($toName !== '' ? $this->graph->findByName($toName) : null);
+            if ($from === null || $to === null) {
+                $skipped[] = $entry + ['reason' => 'Topic not found'];
+                continue;
+            }
+            try {
+                $link = $this->connect($from['id'], $to['id'], $typeIn);
+                $connected[] = ['from' => $link['from']['name'], 'to' => $link['to']['name'], 'type' => $link['type']];
+            } catch (HttpException $e) {
+                $skipped[] = $entry + ['reason' => $e->getMessage()];
+            }
+        }
+
+        return compact('created', 'reused', 'connected', 'skipped');
     }
 
     /** Describe the topic's place in the graph for the AI prompt. */

@@ -9,6 +9,8 @@ use GraphMind\Exceptions\HttpException;
 /** Calls Groq's OpenAI-compatible chat completions API. */
 final class GroqClient implements LlmClient
 {
+    private const MAX_COMPLETION_TOKENS = 4096;
+
     public function __construct(
         private readonly string $apiKey,
         private readonly string $model = 'openai/gpt-oss-20b',
@@ -34,11 +36,34 @@ final class GroqClient implements LlmClient
             throw new HttpException('AI is not configured. Set GROQ_API_KEY in backend/.env', 503);
         }
 
-        $payload = ['model' => $this->model, 'messages' => $messages, 'temperature' => 0.4];
+        $payload = [
+            'model'                 => $this->model,
+            'messages'              => $messages,
+            'temperature'           => 0.4,
+            'max_completion_tokens' => self::MAX_COMPLETION_TOKENS,
+        ];
         if ($json) {
             $payload['response_format'] = ['type' => 'json_object'];
+            // Reasoning models spend tokens "thinking" first; on big JSON answers that can use up
+            // the whole budget and cut the JSON off. Structured output needs little reasoning.
+            if (str_starts_with($this->model, 'openai/gpt-oss')) {
+                $payload['reasoning_effort'] = 'low';
+            }
         }
 
+        try {
+            return $this->send($payload);
+        } catch (HttpException $e) {
+            // Groq rejects JSON-mode replies that don't parse; one retry usually succeeds.
+            if (!$json || !str_contains($e->getMessage(), 'Failed to validate JSON')) {
+                throw $e;
+            }
+            return $this->send($payload);
+        }
+    }
+
+    private function send(array $payload): string
+    {
         $ch = curl_init($this->url);
         $options = [
             CURLOPT_RETURNTRANSFER => true,
