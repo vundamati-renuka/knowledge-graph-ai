@@ -1,7 +1,7 @@
 <template>
   <a-card size="small" class="card">
     <template #title>
-      <a-space><ShareAltOutlined style="color:#52c41a" /><span>Connect Topics</span></a-space>
+      <a-space><ShareAltOutlined style="color:#60a5fa" /><span>Connect Topics</span></a-space>
     </template>
 
     <a-space direction="vertical" style="width:100%" :size="8">
@@ -66,5 +66,4 @@ async function connect() {
 </script>
 
 <style scoped>
-.card { border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
 </style>

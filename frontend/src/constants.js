@@ -1,9 +1,9 @@
 // Shared labels and colours, so the graph, legend and panels always match.
 
 export const STATUSES = {
-  not_started: { label: 'Not started', color: '#69b1ff', tag: 'blue' },
-  learning:    { label: 'Learning',    color: '#ffc53d', tag: 'gold' },
-  mastered:    { label: 'Mastered',    color: '#73d13d', tag: 'green' },
+  not_started: { label: 'Not started', color: '#60a5fa', tag: 'blue' },
+  learning:    { label: 'Learning',    color: '#fbbf24', tag: 'gold' },
+  mastered:    { label: 'Mastered',    color: '#4ade80', tag: 'green' },
 }
 
 export const RELATIONS = {

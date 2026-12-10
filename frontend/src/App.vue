@@ -1,169 +1,216 @@
 <template>
-  <a-layout style="min-height:100vh; background:#f0f2f5">
+  <a-config-provider :theme="theme">
+    <div class="shell">
 
-    <!-- Header -->
-    <a-layout-header class="header">
-      <a-space>
-        <ApartmentOutlined style="font-size:26px; color:#40a9ff" />
-        <a-typography-title :level="4" style="color:#fff; margin:0; letter-spacing:1px">GraphMind</a-typography-title>
-        <a-tag color="blue" style="margin-left:8px">Neo4j · Groq AI</a-tag>
-      </a-space>
-      <a-space :size="16">
-        <a-typography-text class="tagline" style="color:#8c8c8c; font-size:12px">Your learning, as a knowledge graph</a-typography-text>
-        <a-button class="magic-btn" @click="notesOpen = true">
-          <template #icon><ThunderboltFilled /></template>Notes → Graph
-        </a-button>
-      </a-space>
-    </a-layout-header>
+      <!-- Header -->
+      <header class="header">
+        <div class="brand">
+          <img src="/favicon.svg" alt="" class="logo" />
+          <div>
+            <div class="brand-name">Graph<span class="gm-gradient-text">Mind</span></div>
+            <div class="brand-sub">Your learning, as a living knowledge graph</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span class="stack">Neo4j · Groq AI · Vue 3</span>
+          <a-button class="magic-btn" @click="notesOpen = true">
+            <template #icon><ThunderboltFilled /></template>Notes → Graph
+          </a-button>
+        </div>
+      </header>
 
-    <a-layout-content style="padding:20px 24px">
+      <main class="content">
+        <!-- Stats -->
+        <div class="stats gm-fade-up">
+          <div v-for="s in stats" :key="s.label" class="stat">
+            <div class="stat-icon" :style="{ background: s.bg, boxShadow: `0 0 18px ${s.glow}` }">
+              <component :is="s.icon" />
+            </div>
+            <div>
+              <div class="stat-value"><AnimatedNumber :value="s.value" /></div>
+              <div class="stat-label">{{ s.label }}</div>
+            </div>
+          </div>
+          <div class="stat mastery">
+            <a-progress
+              type="circle" :size="52" :stroke-width="9" :percent="masteryPercent"
+              :stroke-color="{ '0%': '#8b5cf6', '100%': '#22d3ee' }" trail-color="rgba(255,255,255,0.08)"
+            >
+              <template #format><span class="ring-text">{{ masteryPercent }}%</span></template>
+            </a-progress>
+            <div>
+              <div class="stat-value small">Mastery</div>
+              <div class="stat-label">{{ countStatus('mastered') }} of {{ graph.topics.length }} topics</div>
+            </div>
+          </div>
+        </div>
 
-      <!-- Stats -->
-      <a-row :gutter="16" style="margin-bottom:16px">
-        <a-col :xs="12" :md="6" v-for="s in stats" :key="s.label">
-          <a-card size="small" class="card" style="margin-bottom:8px">
-            <a-space>
-              <component :is="s.icon" :style="{ fontSize: '22px', color: s.color }" />
-              <div>
-                <div :style="{ fontSize: '22px', fontWeight: 700, color: s.color, lineHeight: 1 }">{{ s.value }}</div>
-                <div style="font-size:12px; color:#8c8c8c">{{ s.label }}</div>
+        <a-alert v-if="loadError" type="error" :message="loadError" show-icon class="gm-fade-up" style="margin-bottom:16px">
+          <template #action><a-button size="small" @click="loadGraph">Retry</a-button></template>
+        </a-alert>
+
+        <!-- Empty graph: welcome hero -->
+        <section v-if="loaded && !graph.topics.length && !loadError" class="welcome gm-fade-up">
+          <div class="welcome-orbs"><span /><span /><span /></div>
+          <h1>Turn what you learn into a <span class="gm-gradient-text">living map</span></h1>
+          <p>
+            Paste a syllabus or roadmap and GraphMind's AI builds a knowledge graph for you — topics, what to learn first,
+            and how everything connects. Then track your progress as you go.
+          </p>
+          <div class="welcome-actions">
+            <a-button type="primary" size="large" @click="notesOpen = true">
+              <template #icon><ThunderboltFilled /></template>Build from my notes
+            </a-button>
+            <a-button size="large" ghost @click="focusAdd">Add a topic by hand</a-button>
+          </div>
+          <div class="features">
+            <div v-for="f in FEATURES" :key="f.title" class="feature">
+              <component :is="f.icon" class="feature-icon" />
+              <div class="feature-title">{{ f.title }}</div>
+              <div class="feature-text">{{ f.text }}</div>
+            </div>
+          </div>
+        </section>
+
+        <a-row :gutter="20">
+          <!-- Left: build & connect -->
+          <a-col :xs="24" :lg="7">
+            <a-space direction="vertical" :size="14" style="width:100%" class="gm-fade-up">
+              <div class="magic-card" @click="notesOpen = true">
+                <div class="magic-card-icon"><ThunderboltFilled /></div>
+                <div>
+                  <div class="magic-card-title">Build from your notes</div>
+                  <div class="magic-card-sub">Paste a syllabus or roadmap — AI turns it into connected topics in seconds.</div>
+                </div>
+                <RightOutlined class="magic-card-arrow" />
+              </div>
+
+              <AddTopicCard ref="addCard" :existing-names="topicNames" :selected-name="selectedTopic?.name ?? ''" @added="onAdded" />
+              <ConnectTopicsCard v-if="graph.topics.length > 1" :topics="graph.topics" :selected-id="selectedId" @connected="onGraphChanged" />
+            </a-space>
+          </a-col>
+
+          <!-- Right: graph + selected topic -->
+          <a-col :xs="24" :lg="17">
+            <a-space direction="vertical" :size="14" style="width:100%" class="gm-fade-up">
+              <a-card v-if="graph.topics.length" :body-style="{ padding: 0 }" class="graph-card">
+                <template #title>
+                  <a-space><ClusterOutlined style="color:#a78bfa" /><span>Knowledge Graph</span></a-space>
+                </template>
+                <template #extra>
+                  <a-select
+                    v-model:value="searchId"
+                    :options="topicOptions"
+                    show-search
+                    allow-clear
+                    option-filter-prop="label"
+                    placeholder="Find a topic…"
+                    style="width:210px"
+                    @select="findTopic"
+                  >
+                    <template #suffixIcon><SearchOutlined /></template>
+                  </a-select>
+                </template>
+
+                <GraphCanvas
+                  ref="canvas"
+                  :topics="graph.topics"
+                  :relations="graph.relations"
+                  :selected-id="selectedId"
+                  :highlight-ids="pathIds"
+                  :glow-ids="glowIds"
+                  :height="560"
+                  @select="select"
+                  @clear="clearSelection"
+                />
+              </a-card>
+
+              <TopicPanel
+                v-if="selectedId"
+                :topic-id="selectedId"
+                :version="version"
+                @changed="onGraphChanged"
+                @deleted="onDeleted"
+                @select="select"
+                @close="clearSelection"
+                @ask-ai="chatOpen = true"
+                @show-path="ids => (pathIds = ids)"
+              />
+              <div v-else-if="graph.topics.length" class="hint">
+                <BulbOutlined /> Click a topic in the graph to track your progress, see what to learn next, and get its learning path.
               </div>
             </a-space>
-          </a-card>
-        </a-col>
-      </a-row>
+          </a-col>
+        </a-row>
+      </main>
 
-      <a-alert v-if="loadError" type="error" :message="loadError" show-icon style="margin-bottom:16px">
-        <template #action><a-button size="small" @click="loadGraph">Retry</a-button></template>
-      </a-alert>
+      <footer class="footer">
+        GraphMind · Vue 3 · PHP 8 · Neo4j · Groq LLM
+      </footer>
+    </div>
 
-      <a-row :gutter="20">
-        <!-- Left: add & connect -->
-        <a-col :xs="24" :lg="7">
-          <a-space direction="vertical" :size="12" style="width:100%">
-            <div class="magic-card" @click="notesOpen = true">
-              <div class="magic-card-icon"><ThunderboltFilled /></div>
-              <div>
-                <div class="magic-card-title">Build from your notes</div>
-                <div class="magic-card-sub">Paste a syllabus or roadmap — AI turns it into connected topics in seconds.</div>
-              </div>
-              <RightOutlined class="magic-card-arrow" />
-            </div>
+    <NotesToGraph v-model:open="notesOpen" @imported="onImported" />
 
-            <AddTopicCard :existing-names="topicNames" :selected-name="selectedTopic?.name ?? ''" @added="onAdded" />
-            <ConnectTopicsCard :topics="graph.topics" :selected-id="selectedId" @connected="onGraphChanged" />
-
-            <a-card v-if="graph.topics.length === 0 && !loadError" title="How to use GraphMind" size="small" class="card">
-              <a-steps direction="vertical" size="small" :items="howToUse" />
-            </a-card>
-          </a-space>
-        </a-col>
-
-        <!-- Right: graph + selected topic -->
-        <a-col :xs="24" :lg="17">
-          <a-space direction="vertical" :size="12" style="width:100%">
-            <a-card class="card" :body-style="{ padding: 0 }">
-              <template #title>
-                <a-space><ClusterOutlined style="color:#1677ff" /><span>Knowledge Graph</span></a-space>
-              </template>
-              <template #extra>
-                <a-select
-                  v-model:value="searchId"
-                  :options="topicOptions"
-                  show-search
-                  allow-clear
-                  option-filter-prop="label"
-                  placeholder="Find a topic…"
-                  style="width:200px"
-                  @select="findTopic"
-                >
-                  <template #suffixIcon><SearchOutlined /></template>
-                </a-select>
-              </template>
-
-              <GraphCanvas
-                ref="canvas"
-                :topics="graph.topics"
-                :relations="graph.relations"
-                :selected-id="selectedId"
-                :highlight-ids="pathIds"
-                :glow-ids="glowIds"
-                @select="select"
-                @clear="clearSelection"
-              />
-            </a-card>
-
-            <TopicPanel
-              v-if="selectedId"
-              :topic-id="selectedId"
-              :version="version"
-              @changed="onGraphChanged"
-              @deleted="onDeleted"
-              @select="select"
-              @close="clearSelection"
-              @ask-ai="chatOpen = true"
-              @show-path="ids => (pathIds = ids)"
-            />
-            <a-card v-else-if="graph.topics.length" size="small" class="card">
-              <a-typography-text type="secondary">
-                💡 Click a topic in the graph to track your progress, see what to learn next, and get its learning path.
-              </a-typography-text>
-            </a-card>
-          </a-space>
-        </a-col>
-      </a-row>
-    </a-layout-content>
-  </a-layout>
-
-  <NotesToGraph v-model:open="notesOpen" @imported="onImported" />
-
-  <KnowledgeGraphChat
-    :selected-topic="selectedTopic?.name ?? ''"
-    :open="chatOpen"
-    @update:open="chatOpen = $event"
-  />
+    <KnowledgeGraphChat
+      :selected-topic="selectedTopic?.name ?? ''"
+      :open="chatOpen"
+      @update:open="chatOpen = $event"
+    />
+  </a-config-provider>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
-  ApartmentOutlined, CheckCircleOutlined, ClusterOutlined, ReadOutlined,
-  SearchOutlined, ShareAltOutlined, ThunderboltFilled, RightOutlined,
+  CheckCircleOutlined, ClusterOutlined, ReadOutlined, SearchOutlined, ShareAltOutlined,
+  ThunderboltFilled, RightOutlined, BulbOutlined, NodeIndexOutlined, RobotOutlined, RiseOutlined,
 } from '@ant-design/icons-vue'
-import NotesToGraph from './components/NotesToGraph.vue'
 import GraphCanvas from './components/GraphCanvas.vue'
 import TopicPanel from './components/TopicPanel.vue'
 import AddTopicCard from './components/AddTopicCard.vue'
 import ConnectTopicsCard from './components/ConnectTopicsCard.vue'
 import KnowledgeGraphChat from './components/KnowledgeGraphChat.vue'
-import { STATUSES } from './constants'
+import NotesToGraph from './components/NotesToGraph.vue'
+import AnimatedNumber from './components/AnimatedNumber.vue'
+import { theme } from './theme'
 import { getGraph, errorMessage } from './services/api'
 
 // ── State ──────────────────────────────────────────────────────────────────
 const graph      = ref({ topics: [], relations: [] })
+const loaded     = ref(false)
 const selectedId = ref('')
 const searchId   = ref(null)
 const pathIds    = ref([])
 const chatOpen   = ref(false)
+const notesOpen  = ref(false)
 const loadError  = ref('')
 const version    = ref(0)       // bumped when the graph changes, so the topic panel refreshes
 const canvas     = ref(null)
-const notesOpen  = ref(false)
+const addCard    = ref(null)
 const glowIds    = ref([])      // topics just added from notes: they pulse for a few seconds
 let glowTimer = null
 
 // ── Derived ────────────────────────────────────────────────────────────────
-const selectedTopic = computed(() => graph.value.topics.find(t => t.id === selectedId.value) ?? null)
-const topicNames    = computed(() => graph.value.topics.map(t => t.name))
-const topicOptions  = computed(() => graph.value.topics.map(t => ({ label: t.name, value: t.id })))
-const countStatus   = (s) => graph.value.topics.filter(t => t.status === s).length
+const selectedTopic  = computed(() => graph.value.topics.find(t => t.id === selectedId.value) ?? null)
+const topicNames     = computed(() => graph.value.topics.map(t => t.name))
+const topicOptions   = computed(() => graph.value.topics.map(t => ({ label: t.name, value: t.id })))
+const countStatus    = (s) => graph.value.topics.filter(t => t.status === s).length
+const masteryPercent = computed(() =>
+  graph.value.topics.length ? Math.round(countStatus('mastered') / graph.value.topics.length * 100) : 0)
 
 const stats = computed(() => [
-  { label: 'Topics',      value: graph.value.topics.length,    icon: ClusterOutlined,     color: '#1677ff' },
-  { label: 'Connections', value: graph.value.relations.length, icon: ShareAltOutlined,    color: '#52c41a' },
-  { label: 'Learning',    value: countStatus('learning'),      icon: ReadOutlined,        color: '#faad14' },
-  { label: 'Mastered',    value: countStatus('mastered'),      icon: CheckCircleOutlined, color: STATUSES.mastered.color },
+  { label: 'Topics',      value: graph.value.topics.length,    icon: ClusterOutlined,  bg: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', glow: 'rgba(139,92,246,.5)' },
+  { label: 'Connections', value: graph.value.relations.length, icon: ShareAltOutlined, bg: 'linear-gradient(135deg,#3b82f6,#1d4ed8)', glow: 'rgba(59,130,246,.5)' },
+  { label: 'Learning',    value: countStatus('learning'),      icon: ReadOutlined,     bg: 'linear-gradient(135deg,#f59e0b,#d97706)', glow: 'rgba(245,158,11,.45)' },
+  { label: 'Mastered',    value: countStatus('mastered'),      icon: CheckCircleOutlined, bg: 'linear-gradient(135deg,#22c55e,#15803d)', glow: 'rgba(34,197,94,.45)' },
 ])
+
+const FEATURES = [
+  { icon: ThunderboltFilled, title: 'AI builds the graph', text: 'Paste notes — get topics, categories, difficulty and links.' },
+  { icon: NodeIndexOutlined, title: 'Learn in the right order', text: 'Prerequisite-ordered learning paths for any topic.' },
+  { icon: RiseOutlined,      title: 'Track your progress', text: 'Mark topics as learning or mastered; see what to learn next.' },
+  { icon: RobotOutlined,     title: 'Ask your graph', text: 'An AI assistant that knows your topics and connections.' },
+]
 
 // ── Actions ────────────────────────────────────────────────────────────────
 async function loadGraph() {
@@ -173,6 +220,8 @@ async function loadGraph() {
     if (selectedId.value && !selectedTopic.value) clearSelection()
   } catch (err) {
     loadError.value = errorMessage(err, 'Could not load the graph')
+  } finally {
+    loaded.value = true
   }
 }
 
@@ -190,6 +239,10 @@ function findTopic(id) {
   select(id)
   canvas.value?.focusOn(id)
   searchId.value = null
+}
+
+function focusAdd() {
+  addCard.value?.focus()
 }
 
 async function onGraphChanged() {
@@ -217,50 +270,113 @@ async function onDeleted() {
 }
 
 onMounted(loadGraph)
-
-const howToUse = [
-  { title: 'Start from notes',    description: 'Click "Build from your notes" and paste a syllabus or roadmap — or add topics one by one below.', status: 'process' },
-  { title: 'Connect them',        description: 'Pick a type, e.g. JavaScript "must be learned before" React.', status: 'wait' },
-  { title: 'Track your progress', description: 'Click a topic and mark it Learning or Mastered — it is saved.', status: 'wait' },
-  { title: 'Follow the path',     description: 'Open "Learning path" to see what to learn first, in order.', status: 'wait' },
-]
+onUnmounted(() => clearTimeout(glowTimer))
 </script>
 
 <style scoped>
-.header {
-  background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 32px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-}
-.card { border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
 
+/* Header */
+.header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 28px;
+  background: rgba(7, 8, 22, 0.65);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--gm-border);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo  { width: 40px; height: 40px; border-radius: 12px; box-shadow: var(--gm-glow); }
+.brand-name { font-size: 21px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.1; color: #fff; }
+.brand-sub  { font-size: 12px; color: var(--gm-muted); }
+.header-actions { display: flex; align-items: center; gap: 16px; }
+.stack { font-size: 12px; color: var(--gm-muted); padding: 4px 10px; border: 1px solid var(--gm-border); border-radius: 20px; }
 .magic-btn {
-  border: none; border-radius: 18px; font-weight: 600; color: #fff;
-  background: linear-gradient(135deg, #9254de, #1677ff);
-  box-shadow: 0 0 18px rgba(146, 84, 222, 0.55);
+  border: none; border-radius: 20px; font-weight: 600; color: #fff; height: 36px; padding: 0 18px;
+  background: var(--gm-gradient); box-shadow: var(--gm-glow);
 }
 .magic-btn:hover { color: #fff !important; filter: brightness(1.12); }
 
+.content { flex: 1; width: 100%; max-width: 1600px; margin: 0 auto; padding: 22px 28px; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+.stat {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  background: var(--gm-panel); border: 1px solid var(--gm-border); border-radius: var(--gm-radius);
+  backdrop-filter: blur(14px); transition: transform .2s, border-color .2s;
+}
+.stat:hover { transform: translateY(-2px); border-color: rgba(139, 92, 246, 0.35); }
+.stat-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 19px; flex: none; }
+.stat-value { font-size: 26px; font-weight: 800; color: #fff; line-height: 1.05; }
+.stat-value.small { font-size: 16px; }
+.stat-label { font-size: 12px; color: var(--gm-muted); }
+.ring-text  { font-size: 12px; font-weight: 700; color: #fff; }
+
+/* Welcome */
+.welcome {
+  position: relative; overflow: hidden; text-align: center;
+  padding: 56px 24px 40px; margin-bottom: 20px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(139,92,246,0.12), rgba(59,130,246,0.05));
+  border: 1px solid var(--gm-border);
+}
+.welcome h1 { font-size: clamp(28px, 4vw, 46px); font-weight: 800; color: #fff; margin: 0 auto 14px; max-width: 820px; line-height: 1.15; }
+.welcome p  { font-size: 16px; color: var(--gm-muted); max-width: 640px; margin: 0 auto 26px; }
+.welcome-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.welcome-orbs span {
+  position: absolute; border-radius: 50%; filter: blur(50px); opacity: .55; animation: float 9s ease-in-out infinite;
+}
+.welcome-orbs span:nth-child(1) { width: 220px; height: 220px; background: #8b5cf6; top: -60px; left: 8%; }
+.welcome-orbs span:nth-child(2) { width: 180px; height: 180px; background: #3b82f6; bottom: -70px; right: 10%; animation-delay: -3s; }
+.welcome-orbs span:nth-child(3) { width: 120px; height: 120px; background: #22d3ee; top: 30%; right: 30%; opacity: .25; animation-delay: -6s; }
+@keyframes float { 50% { transform: translate(20px, 16px) scale(1.08); } }
+.welcome > *:not(.welcome-orbs) { position: relative; }
+.features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 40px; text-align: left; }
+.feature { padding: 16px; border-radius: var(--gm-radius); background: var(--gm-panel-2); border: 1px solid var(--gm-border); }
+.feature-icon  { font-size: 20px; color: #a78bfa; }
+.feature-title { font-weight: 700; color: #fff; margin-top: 8px; }
+.feature-text  { font-size: 13px; color: var(--gm-muted); margin-top: 2px; }
+
+/* "Build from notes" card */
 .magic-card {
   position: relative; overflow: hidden; cursor: pointer;
-  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; color: #fff;
-  background: radial-gradient(circle at 0% 0%, #6d3bbf 0%, transparent 60%), linear-gradient(135deg, #1a1446, #302b63);
-  box-shadow: 0 6px 20px rgba(48, 43, 99, 0.35);
+  display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: var(--gm-radius); color: #fff;
+  background: radial-gradient(circle at 0% 0%, rgba(139,92,246,0.55) 0%, transparent 60%), linear-gradient(135deg, #1a1446, #24205a);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  box-shadow: 0 8px 26px rgba(76, 29, 149, 0.35);
   transition: transform .2s, box-shadow .2s;
 }
-.magic-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(114, 46, 209, 0.45); }
-.magic-card::after { /* moving shine */
+.magic-card:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(139, 92, 246, 0.45); }
+.magic-card::after {
   content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%;
   background: linear-gradient(100deg, transparent, rgba(255,255,255,0.14), transparent);
   animation: shine 3.5s ease-in-out infinite;
 }
 @keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
 .magic-card-icon {
-  width: 38px; height: 38px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 18px;
-  background: linear-gradient(135deg, #9254de, #1677ff); box-shadow: 0 0 16px rgba(146, 84, 222, 0.7);
+  width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 18px;
+  background: var(--gm-gradient); box-shadow: var(--gm-glow);
 }
 .magic-card-title { font-weight: 700; font-size: 14px; }
 .magic-card-sub   { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 2px; }
 .magic-card-arrow { margin-left: auto; opacity: 0.7; }
-@media (max-width: 768px) { .tagline { display: none; } }
+
+.graph-card { overflow: hidden; }
+.hint {
+  padding: 14px 18px; border-radius: var(--gm-radius); font-size: 13px; color: var(--gm-muted);
+  background: var(--gm-panel-2); border: 1px dashed var(--gm-border);
+}
+.footer { text-align: center; font-size: 12px; color: rgba(255,255,255,0.3); padding: 18px; }
+
+@media (max-width: 1200px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .features { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 768px) {
+  .header { padding: 10px 14px; }
+  .brand-sub, .stack { display: none; }
+  .content { padding: 14px; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .features { grid-template-columns: 1fr; }
+}
 </style>

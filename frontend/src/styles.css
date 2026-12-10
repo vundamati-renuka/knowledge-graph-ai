@@ -1,0 +1,79 @@
+/* GraphMind global look: a dark "night sky" with aurora glows and frosted-glass panels. */
+
+:root {
+  --gm-bg:        #070816;
+  --gm-panel:     rgba(22, 24, 52, 0.62);
+  --gm-panel-2:   rgba(255, 255, 255, 0.04);
+  --gm-border:    rgba(255, 255, 255, 0.08);
+  --gm-text:      rgba(255, 255, 255, 0.88);
+  --gm-muted:     rgba(255, 255, 255, 0.55);
+  --gm-violet:    #8b5cf6;
+  --gm-blue:      #3b82f6;
+  --gm-cyan:      #22d3ee;
+  --gm-gradient:  linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+  --gm-glow:      0 0 24px rgba(139, 92, 246, 0.45);
+  --gm-radius:    14px;
+}
+
+html, body { background: var(--gm-bg); }
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--gm-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Aurora glows + faint dot grid, fixed behind everything. */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 8% -10%, rgba(139, 92, 246, 0.22), transparent 60%),
+    radial-gradient(800px 600px at 100% 0%, rgba(59, 130, 246, 0.18), transparent 60%),
+    radial-gradient(700px 500px at 50% 110%, rgba(34, 211, 238, 0.10), transparent 60%),
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 28px 28px,
+    var(--gm-bg);
+}
+
+::selection { background: rgba(139, 92, 246, 0.45); }
+
+/* Slim scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 8px; }
+
+/* Frosted-glass cards everywhere */
+.ant-card {
+  background: var(--gm-panel) !important;
+  border: 1px solid var(--gm-border) !important;
+  border-radius: var(--gm-radius) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.ant-card .ant-card-head { border-bottom-color: var(--gm-border); }
+
+/* Gradient primary buttons */
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous) {
+  background: var(--gm-gradient);
+  border: none;
+  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.35);
+}
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):hover {
+  background: var(--gm-gradient);
+  filter: brightness(1.12);
+  box-shadow: 0 6px 22px rgba(139, 92, 246, 0.5);
+}
+
+/* Shared helpers */
+.gm-gradient-text {
+  background: linear-gradient(90deg, #c4b5fd, #93c5fd 60%, #67e8f9);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.gm-fade-up { animation: gm-fade-up .6s ease both; }
+@keyframes gm-fade-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

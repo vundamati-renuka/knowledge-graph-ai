@@ -2,7 +2,7 @@
   <div>
   <div ref="container" class="graph-area" :style="{ minHeight: height + 'px' }">
     <div v-if="topics.length === 0" class="graph-empty" :style="{ height: height + 'px' }">
-      <ClusterOutlined style="font-size:48px; color:#303060; margin-bottom:12px" />
+      <ClusterOutlined style="font-size:48px; color:#34346a; margin-bottom:12px" />
       <span>{{ emptyText }}</span>
     </div>
     <div ref="mount" v-show="topics.length > 0" />
@@ -79,7 +79,8 @@ function drawNode(node, ctx, scale) {
   const active   = activeIds()
   const dimmed   = active && !active.has(node.id)
   const selected = node.id === props.selectedId
-  const size     = selected ? 9 : 6
+  // Never let a dot shrink below a few screen pixels, even when zoomed far out.
+  const size     = Math.max(selected ? 9 : 6, (selected ? 5 : 3.5) / scale)
   const color    = STATUSES[node.status]?.color ?? STATUSES.not_started.color
 
   ctx.globalAlpha = dimmed ? 0.2 : 1
@@ -100,11 +101,14 @@ function drawNode(node, ctx, scale) {
   ctx.beginPath()
   ctx.arc(node.x, node.y, size, 0, 2 * Math.PI)
   ctx.fillStyle = color
+  ctx.shadowColor = color
+  ctx.shadowBlur = dimmed ? 0 : (selected ? 22 : 12)
   ctx.fill()
+  ctx.shadowBlur = 0
 
   // When zoomed far out, only label the important topics (hover still shows every name).
   const important = selected || (active && active.has(node.id))
-  if (scale < 0.9 && !important) { ctx.globalAlpha = 1; return }
+  if (scale < LABEL_MIN_SCALE && !important) { ctx.globalAlpha = 1; return }
 
   const fontSize = Math.max(11 / scale, 3)
   ctx.font = `${selected ? 'bold ' : ''}${fontSize}px Inter, system-ui, sans-serif`
@@ -129,6 +133,24 @@ function withAlpha(color, alpha) {
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`
   }
   return color.replace(/[\d.]+\)$/, `${alpha})`)
+}
+
+const LABEL_MIN_SCALE = 0.45
+
+// ── Gravity ──────────────────────────────────────────────────────────────
+// Topics that are not connected to each other repel and would drift apart forever,
+// forcing the view to zoom far out. A gentle pull towards the centre keeps every
+// group of topics close together.
+function gravityForce(strength = 0.05) {
+  let nodes = []
+  function force(alpha) {
+    for (const n of nodes) {
+      n.vx -= n.x * strength * alpha
+      n.vy -= n.y * strength * alpha
+    }
+  }
+  force.initialize = (n) => { nodes = n }
+  return force
 }
 
 // ── Label collision ──────────────────────────────────────────────────────
@@ -202,6 +224,7 @@ function init() {
   // Push topics further apart, and stop their name labels from overlapping.
   fg.d3Force('charge').strength(-260).distanceMax(400)
   fg.d3Force('labels', labelCollisionForce())
+  fg.d3Force('gravity', gravityForce())
   fg.d3Force('link').distance(l => (l.type === 'PREREQUISITE_OF' ? 60 : 75))
   resize()
   update()
@@ -285,7 +308,10 @@ onUnmounted(() => {
 <style scoped>
 .graph-area {
   position: relative;
-  background: linear-gradient(135deg, #0f0c29 0%, #1a1a4e 100%);
+  background:
+    radial-gradient(600px 400px at 20% 10%, rgba(139,92,246,0.16), transparent 60%),
+    radial-gradient(500px 400px at 90% 90%, rgba(59,130,246,0.12), transparent 60%),
+    #0a0b1e;
   overflow: hidden;
 }
 .graph-empty {
@@ -294,10 +320,10 @@ onUnmounted(() => {
 }
 .legend {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px;
-  font-size: 12px; color: #595959;
-  padding: 8px 14px; border-top: 1px solid #f0f0f0;
+  font-size: 12px; color: var(--gm-muted);
+  padding: 10px 16px; border-top: 1px solid var(--gm-border);
 }
-.legend-hint { color: #8c8c8c; font-size: 11px; margin-left: auto; }
+.legend-hint { color: rgba(255,255,255,0.35); font-size: 11px; margin-left: auto; }
 .legend-group { display: flex; flex-wrap: wrap; gap: 10px; }
 .fit-btn { position: absolute; top: 10px; right: 10px; z-index: 2; opacity: 0.85; }
 .legend-item  { display: inline-flex; align-items: center; gap: 5px; }

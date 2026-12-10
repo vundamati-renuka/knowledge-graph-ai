@@ -302,6 +302,9 @@ watch(tab, (t) => {
 <style scoped>
 .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
 .rec-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.ai-text { white-space: pre-wrap; font-size: 13px; margin-top: 4px; color: #262626; }
+.ai-text {
+  white-space: pre-wrap; font-size: 13px; margin-top: 6px; color: var(--gm-text);
+  padding: 10px 12px; border-radius: 10px; background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.2);
+}
 .rel-label { margin: 0 6px; }
 </style>

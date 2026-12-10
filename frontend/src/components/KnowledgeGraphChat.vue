@@ -17,7 +17,7 @@
   >
     <template #title>
       <a-space>
-        <a-avatar :style="{ background: '#1677ff' }"><template #icon><RobotOutlined /></template></a-avatar>
+        <a-avatar :style="{ background: 'linear-gradient(135deg,#8b5cf6,#3b82f6)' }"><template #icon><RobotOutlined /></template></a-avatar>
         <span style="font-weight:600">Knowledge Graph Assistant</span>
       </a-space>
     </template>
@@ -28,7 +28,7 @@
 
     <div style="flex:1; overflow-y:auto; margin-bottom:12px">
       <div v-if="messages.length === 0" style="text-align:center; margin-top:60px">
-        <RobotOutlined style="font-size:48px; color:#d9d9d9" />
+        <RobotOutlined style="font-size:48px; color:#a78bfa; filter:drop-shadow(0 0 14px rgba(139,92,246,.6))" />
         <a-typography-text type="secondary" style="display:block; margin-top:12px">
           Ask anything about your knowledge graph,<br/>topics, or learning paths.
         </a-typography-text>
@@ -41,7 +41,7 @@
       >
         <a-avatar
           :size="32"
-          :style="{ background: msg.role==='user' ? '#52c41a' : '#1677ff', flexShrink:0 }"
+          :style="{ background: msg.role==='user' ? '#334155' : 'linear-gradient(135deg,#8b5cf6,#3b82f6)', flexShrink:0 }"
         >
           <template #icon>
             <UserOutlined v-if="msg.role==='user'" />
@@ -55,16 +55,16 @@
       </div>
 
       <div v-if="loading" style="display:flex; align-items:center; gap:8px; margin-bottom:16px">
-        <a-avatar :size="32" :style="{ background:'#1677ff' }"><template #icon><RobotOutlined /></template></a-avatar>
+        <a-avatar :size="32" :style="{ background:'linear-gradient(135deg,#8b5cf6,#3b82f6)' }"><template #icon><RobotOutlined /></template></a-avatar>
         <div :style="thinkingStyle">
           <a-spin size="small" />
-          <span style="margin-left:8px; color:#8c8c8c; font-size:13px">Thinking…</span>
+          <span style="margin-left:8px; color:var(--gm-muted); font-size:13px">Thinking…</span>
         </div>
       </div>
       <div ref="listEnd"></div>
     </div>
 
-    <div style="border-top:1px solid #f0f0f0; padding-top:12px; display:flex; gap:8px; align-items:flex-end">
+    <div style="border-top:1px solid var(--gm-border); padding-top:12px; display:flex; gap:8px; align-items:flex-end">
       <a-textarea
         v-model:value="input"
         :rows="2"
@@ -151,31 +151,31 @@ function renderMarkdown(text) {
 }
 
 const contextBannerStyle = {
-  background:'#e6f4ff', border:'1px solid #91caff', borderRadius:'8px',
-  padding:'6px 12px', marginBottom:'12px', fontSize:'13px', color:'#0958d9',
+  background:'rgba(139,92,246,0.12)', border:'1px solid rgba(139,92,246,0.35)', borderRadius:'10px',
+  padding:'6px 12px', marginBottom:'12px', fontSize:'13px', color:'#c4b5fd',
 }
 const thinkingStyle = {
   padding:'10px 16px', borderRadius:'4px 18px 18px 18px',
-  background:'#fff', border:'1px solid #f0f0f0', boxShadow:'0 1px 4px rgba(0,0,0,0.08)',
+  background:'rgba(255,255,255,0.05)', border:'1px solid var(--gm-border)',
 }
 const bubbleStyle = (role) => ({
   maxWidth: '82%',
   padding: '10px 14px',
   borderRadius: role === 'user' ? '18px 4px 18px 18px' : '4px 18px 18px 18px',
-  background: role === 'user' ? '#1677ff' : '#ffffff',
-  color: role === 'user' ? '#fff' : '#000',
-  border: role === 'user' ? 'none' : '1px solid #f0f0f0',
-  boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+  background: role === 'user' ? 'linear-gradient(135deg,#8b5cf6,#3b82f6)' : 'rgba(255,255,255,0.05)',
+  color: role === 'user' ? '#fff' : 'var(--gm-text)',
+  border: role === 'user' ? 'none' : '1px solid var(--gm-border)',
+  boxShadow: role === 'user' ? '0 4px 14px rgba(139,92,246,0.3)' : 'none',
   fontSize: '14px',
   lineHeight: '1.6',
 })
 </script>
 
 <style scoped>
-.ai-text :deep(h3)    { margin:12px 0 6px; font-size:15px; font-weight:600; color:#1677ff; }
+.ai-text :deep(h3)    { margin:12px 0 6px; font-size:15px; font-weight:600; color:#c4b5fd; }
 .ai-text :deep(p)     { margin:0 0 8px; }
 .ai-text :deep(ul)    { margin:4px 0 8px; padding-left:20px; }
 .ai-text :deep(li)    { margin-bottom:4px; }
-.ai-text :deep(code)  { background:#f5f5f5; border-radius:4px; padding:1px 5px; font-size:13px; color:#d4380d; }
-.ai-text :deep(strong){ color:#262626; }
+.ai-text :deep(code)  { background:rgba(255,255,255,0.08); border-radius:4px; padding:1px 5px; font-size:13px; color:#67e8f9; }
+.ai-text :deep(strong){ color:#fff; }
 </style>

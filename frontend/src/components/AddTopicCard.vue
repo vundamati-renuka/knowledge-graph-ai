@@ -1,11 +1,11 @@
 <template>
   <a-card size="small" class="card">
     <template #title>
-      <a-space><PlusOutlined style="color:#1677ff" /><span>Add Topic</span></a-space>
+      <a-space><PlusOutlined style="color:#a78bfa" /><span>Add Topic</span></a-space>
     </template>
 
     <a-space-compact style="width:100%">
-      <a-input v-model:value="name" placeholder="e.g. Vue, Docker, Neo4j…" :maxlength="100" @press-enter="add(name)">
+      <a-input ref="input" v-model:value="name" placeholder="e.g. Vue, Docker, Neo4j…" :maxlength="100" @press-enter="add(name)">
         <template #prefix><BulbOutlined style="color:#bfbfbf" /></template>
       </a-input>
       <a-button type="primary" :loading="adding" @click="add(name)">Add</a-button>
@@ -20,7 +20,7 @@
         Ideas for "{{ ideasFor }}" — click + to add:
       </a-typography-text>
       <div class="ideas">
-        <a-tag v-for="idea in ideas" :key="idea" color="blue" class="idea">
+        <a-tag v-for="idea in ideas" :key="idea" color="purple" class="idea">
           {{ idea }}
           <PlusCircleOutlined class="idea-add" @click="addIdea(idea)" />
         </a-tag>
@@ -46,6 +46,9 @@ const adding       = ref(false)
 const ideas        = ref([])
 const ideasFor     = ref('')
 const loadingIdeas = ref(false)
+const input        = ref(null)
+
+defineExpose({ focus: () => input.value?.focus() })
 
 const exists = (n) => props.existingNames.some(e => e.toLowerCase() === n.trim().toLowerCase())
 
@@ -87,7 +90,6 @@ async function getIdeas() {
 </script>
 
 <style scoped>
-.card  { border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
 .ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .idea  { border-radius: 12px; margin: 0; }
 .idea-add { cursor: pointer; margin-left: 4px; }
