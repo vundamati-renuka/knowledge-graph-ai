@@ -8,6 +8,8 @@ declare(strict_types=1);
  *  - Safe to run more than once.
  *
  * Usage:  composer seed-demo
+ *         php bin/seed-demo.php --reset   (DELETES every topic first, e.g. to clean up the public demo)
+ *         php bin/seed-demo.php --aura="C:\path\to\Neo4j-credentials.txt"   (use a Neo4j Aura cloud database)
  */
 
 use GraphMind\Config\Env;
@@ -15,7 +17,9 @@ use GraphMind\Config\Neo4jClient;
 use GraphMind\Domain\RelationType;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
+Env::loadAuraFromArgs($argv);
 Env::load(dirname(__DIR__) . '/.env');
+echo 'Database: ' . Env::get('NEO4J_URL', 'http://localhost:7474') . "\n";
 
 // [name, aliases, category, difficulty 1-5, description]
 $topics = [
@@ -120,6 +124,16 @@ foreach ($relations as $type => $pairs) {
          RETURN count(*) AS n",
         ['pairs' => array_map(fn ($p) => ['from' => $keysOf[$p[0]], 'to' => $keysOf[$p[1]]], $pairs)],
     ];
+}
+
+if (in_array('--reset', $argv, true)) {
+    $target = Env::get('NEO4J_URL', 'http://localhost:7474');
+    echo "This DELETES every topic and connection in the database at $target.\nType 'reset' to continue: ";
+    if (trim((string) fgets(STDIN)) !== 'reset') {
+        exit("Cancelled. Nothing was changed.\n");
+    }
+    $deleted = Neo4jClient::fromEnv()->run('MATCH (t:Topic) DETACH DELETE t RETURN count(t) AS n')[0]['n'];
+    echo "Deleted $deleted topic(s).\n";
 }
 
 $results = Neo4jClient::fromEnv()->transaction($statements);

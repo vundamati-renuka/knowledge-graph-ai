@@ -1,0 +1,8 @@
+# Keep secrets, local installs and test files out of the Docker image.
+.env
+vendor
+tests
+.phpunit.cache
+phpunit.xml
+Dockerfile
+.dockerignore

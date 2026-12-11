@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   2. Creates the uniqueness constraints.
  *
  * Usage:  composer setup-neo4j
+ *         php bin/setup-neo4j.php --aura="C:\path\to\Neo4j-credentials.txt"   (use a Neo4j Aura cloud database)
  */
 
 use GraphMind\Config\Env;
@@ -14,7 +15,9 @@ use GraphMind\Config\Neo4jClient;
 use GraphMind\Repositories\Neo4jGraphRepository;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
+Env::loadAuraFromArgs($argv);
 Env::load(dirname(__DIR__) . '/.env');
+echo 'Database: ' . Env::get('NEO4J_URL', 'http://localhost:7474') . "\n";
 
 $db = Neo4jClient::fromEnv();
 

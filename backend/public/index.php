@@ -26,7 +26,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
 }
 
 try {
-    $request = Request::fromGlobals();
+    $request = Request::fromGlobals(Env::get('TRUST_PROXY', '') === '1');
 } catch (HttpException $e) {
     Response::error($e->getMessage(), $e->status())->send();
     return;

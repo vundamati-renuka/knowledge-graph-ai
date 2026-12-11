@@ -45,6 +45,11 @@
           </div>
         </div>
 
+        <a-alert
+          v-if="wakingUp && !loaded" type="info" show-icon class="gm-fade-up" style="margin-bottom:16px"
+          message="Waking up the demo server…"
+          description="This demo runs on free hosting, which sleeps when nobody is using it. The first load can take up to a minute — after that it is fast."
+        />
         <a-alert v-if="loadError" type="error" :message="loadError" show-icon class="gm-fade-up" style="margin-bottom:16px">
           <template #action><a-button size="small" @click="loadGraph">Retry</a-button></template>
         </a-alert>
@@ -187,6 +192,7 @@ const loadError  = ref('')
 const version    = ref(0)       // bumped when the graph changes, so the topic panel refreshes
 const canvas     = ref(null)
 const addCard    = ref(null)
+const wakingUp   = ref(false)   // first load is slow: the free backend host is starting up
 const glowIds    = ref([])      // topics just added from notes: they pulse for a few seconds
 let glowTimer = null
 
@@ -214,6 +220,7 @@ const FEATURES = [
 
 // ── Actions ────────────────────────────────────────────────────────────────
 async function loadGraph() {
+  const slow = setTimeout(() => { wakingUp.value = true }, 3000)
   try {
     graph.value = await getGraph()
     loadError.value = ''
@@ -221,6 +228,8 @@ async function loadGraph() {
   } catch (err) {
     loadError.value = errorMessage(err, 'Could not load the graph')
   } finally {
+    clearTimeout(slow)
+    wakingUp.value = false
     loaded.value = true
   }
 }
