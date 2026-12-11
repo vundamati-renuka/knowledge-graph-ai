@@ -4,6 +4,19 @@ Map what you are learning as a graph of connected topics. GraphMind tells you **
 
 **Stack:** Vue 3 · Ant Design Vue · force-graph · PHP 8.2 (no framework) · Neo4j (Cypher) · Groq LLM API · PHPUnit
 
+<p align="center">
+  <img src="docs/screenshots/demo.gif" alt="Typing &quot;Machine Learning&quot; into Notes → Graph: the AI builds a connected learning roadmap" width="860">
+  <br><em>Type a subject (or paste notes) → the AI builds a connected learning roadmap → review it → add it to your graph.</em>
+</p>
+
+## Screenshots
+
+| Your knowledge graph | Notes → Graph (AI) |
+| --- | --- |
+| ![Knowledge graph with 69 connected topics, colour-coded by progress and connection type](docs/screenshots/main.png) | ![Reviewing an AI-generated Machine Learning roadmap before adding it](docs/screenshots/notes-to-graph.png) |
+| **Learning path** – prerequisites in the right order | **AI assistant** – answers using your graph |
+| ![Learning path for Async/Await: HTML → JavaScript → ES6+ → Promises → Async/Await, highlighted in the graph](docs/screenshots/learning-path.png) | ![AI assistant explaining what to learn after Async/Await](docs/screenshots/ai-chat.png) |
+
 ---
 
 ## Features
