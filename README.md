@@ -4,6 +4,10 @@ Map what you are learning as a graph of connected topics. GraphMind tells you **
 
 **Stack:** Vue 3 · Ant Design Vue · force-graph · PHP 8.2 (no framework) · Neo4j (Cypher) · Groq LLM API · PHPUnit
 
+### 🌐 [Live demo → graphmind-rouge.vercel.app](https://graphmind-rouge.vercel.app)
+
+<sub>Hosted on free plans: the first visit after a quiet spell can take about a minute while the server wakes up. AI requests are limited per visitor.</sub>
+
 <p align="center">
   <img src="docs/screenshots/demo.gif" alt="Typing &quot;Machine Learning&quot; into Notes → Graph: the AI builds a connected learning roadmap" width="860">
   <br><em>Type a subject (or paste notes) → the AI builds a connected learning roadmap → review it → add it to your graph.</em>
@@ -100,6 +104,27 @@ Constraints: `Topic.id` unique, `Topic.nameKey` (lower-case name) unique.
 5. **Tests** – `cd backend && php vendor/bin/phpunit`
 
 Upgrading from the MySQL version? Start MySQL and run `php bin/import-mysql.php` (reads MySQL only; old links become `RELATED_TO`).
+
+---
+
+## Deployment (free tier)
+
+| Part | Service | Settings |
+| --- | --- | --- |
+| Database | [Neo4j AuraDB Free](https://console.neo4j.io) | — |
+| Backend | [Render](https://render.com) Web Service, **Docker**, root directory `backend` | `NEO4J_URL` (`https://<id>.databases.neo4j.io`), `NEO4J_USER`, `NEO4J_PASS`, `NEO4J_DATABASE`, `GROQ_API_KEY`, `GROQ_MODEL`, `ALLOWED_ORIGIN` (the frontend URL), `RATE_LIMIT_AI=20/600`, `RATE_LIMIT_WRITE=60/600`, `TRUST_PROXY=1`; health check `/api/health` |
+| Frontend | [Vercel](https://vercel.com), root directory `frontend`, preset Vite | `VITE_API_BASE_URL=https://<render-service>.onrender.com/api` |
+
+Fill the cloud database from your laptop with the credentials file Aura lets you download (keep it outside the repo):
+
+```bash
+cd backend
+php bin/setup-neo4j.php --aura="path/to/Neo4j-xxxx-Created.txt"
+php bin/seed-demo.php   --aura="path/to/Neo4j-xxxx-Created.txt"          # add the demo graph
+php bin/seed-demo.php   --aura="path/to/Neo4j-xxxx-Created.txt" --reset  # wipe and re-seed the public demo
+```
+
+Test the backend container locally: `docker build -t graphmind-backend backend` then `docker run -p 8000:8000 --env-file backend/.env -e NEO4J_URL=http://host.docker.internal:7474 graphmind-backend`.
 
 ---
 
